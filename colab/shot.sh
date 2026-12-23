@@ -23,7 +23,8 @@ out=$1; mkdir -p "$(dirname "$out")"; [[ -d $root/usr ]] || die "$root holds no 
 bus=/content/session-bus
 exec 9>/content/.bus.lock; flock 9
 if [[ ! -x $bus/usr/bin/dbus-run-session ]]; then
-  mkdir -p $bus; bash /content/scripts/in-root.sh /content/ram/root -b $bus:/session-bus bash -ec 'cd /session-bus && dnf5 -q -y download --arch=x86_64 dbus-daemon && rpm2cpio dbus-daemon-*.rpm | cpio -idm --quiet' || die "cannot fetch dbus-daemon"
+  tools=$root; for t in root base; do [[ -x /content/ram/$t/usr/bin/dnf5 ]] && tools=/content/ram/$t; done
+  mkdir -p $bus; bash /content/scripts/in-root.sh "$tools" -b $bus:/session-bus bash -ec 'cd /session-bus && dnf5 -q -y download --arch=x86_64 dbus-daemon && rpm2cpio dbus-daemon-*.rpm | cpio -idm --quiet' || die "cannot fetch dbus-daemon"
 fi
 flock -u 9
 # not on tmpfs: proot breaks O_TMPFILE + linkat there
