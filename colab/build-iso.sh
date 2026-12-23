@@ -17,19 +17,22 @@ mkdir -p /content/out
 want=$(cat "$src"/packages.txt "$src"/prune.txt "$src/build/10-packages.sh" | sha256sum | cut -c1-16)
 if [[ $(cat "$ram/live.id" 2>/dev/null) != "$want" ]]; then
     say "installing packages"
-    base=$ram/base
-    rm -rf "$ram/live.pkgs" "$ram/live.id" "$base/live" "$base/ctx"
-    mkdir -p "$base/live/dev" "$base/ctx" "$base/var/cache/libdnf5"
-    cp -a "$src/." "$base/ctx/"
-    cp -L /etc/resolv.conf "$base/etc/resolv.conf"
+    bash "$here/prepare-base.sh"
+    host=$ram/live.host  # dnf5 runs in a copy, the base stays untouched for the image
+    rm -rf "$ram/live.pkgs" "$ram/live.id" "$host"
+    cp -a "$ram/base" "$host"
+    mkdir -p "$host/live/dev" "$host/ctx" "$host/var/cache/libdnf5"
+    cp -a "$src/." "$host/ctx/"
+    cp -L --remove-destination /etc/resolv.conf "$host/etc/resolv.conf"
     for node in "null 1 3" "zero 1 5" "random 1 8" "urandom 1 9"; do
         read -r name major minor <<< "$node"
-        [[ -c $base/dev/$name ]] || { rm -f "$base/dev/$name"; mknod -m 666 "$base/dev/$name" c "$major" "$minor"; }
+        [[ -c $host/dev/$name ]] || { rm -f "$host/dev/$name"; mknod -m 666 "$host/dev/$name" c "$major" "$minor"; }
     done
-    mknod -m 666 "$base/live/dev/null" c 1 3
-    chroot "$base" /ctx/build/10-packages.sh /live > /content/jobs/live-packages.log 2>&1 || { tail -30 /content/jobs/live-packages.log; exit 1; }
-    rm -rf "$base/live/dev/null" "$base/ctx"
-    mv "$base/live" "$ram/live.pkgs"
+    mknod -m 666 "$host/live/dev/null" c 1 3
+    chroot "$host" /ctx/build/10-packages.sh /live > /content/jobs/live-packages.log 2>&1 || { tail -30 /content/jobs/live-packages.log; exit 1; }
+    rm -rf "$host/live/dev/null" "$host/live"/var/{cache,log,tmp}/* "$host/live/var/lib/dnf"
+    mv "$host/live" "$ram/live.pkgs"
+    rm -rf "$host"
     echo "$want" > "$ram/live.id"
 fi
 

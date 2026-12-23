@@ -16,6 +16,7 @@ parts=("$@")
 say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
 inside() { bash "$here/in-root.sh" "$ram/image" -b "$src:/ctx" "$@"; }
 
+say "base image"; bash "$here/prepare-base.sh"
 base_id=$(cat /content/work/base.digest)
 want=$(cat "$src"/packages/*.txt "$src/build/10-packages.sh" <(echo "$base_id") | sha256sum | cut -c1-16)
 if [[ $(cat "$ram/pkgs.id" 2>/dev/null) != "$want" ]]; then
@@ -48,15 +49,25 @@ say "lint"; bash "$here/lint.sh" "$ram/image"
 
 if ((pack)); then
     say "layers"
-    rm -rf "$out/raw" "$out/new"; mkdir -p "$out"
+    rm -rf "$out/raw"; mkdir -p "$out"
     skopeo inspect --config "dir:/content/work/base" | jq -c '.config | del(.Labels["org.opencontainers.image.version"])' > "$out/config.json"
-    bash "$here/in-root.sh" "$ram/base" -b "$ram/image:/rootfs" -b "$out:/out" chunkah build --rootfs /rootfs --config /out/config.json \
+    # The layering tool only reads files and asks rpm, so it runs with Fedora's own libraries and
+    # without the slow file system translation.
+    libs=$ram/base/usr/lib64
+    mkdir -p "$out/bin"
+    printf '#!/bin/bash\nexport RPM_CONFIGDIR=%s\nexec %s --library-path %s %s "$@"\n' \
+        "$ram/base/usr/lib/rpm" "$libs/ld-linux-x86-64.so.2" "$libs" "$ram/base/usr/bin/rpm" > "$out/bin/rpm"
+    chmod +x "$out/bin/rpm"
+    PATH=$out/bin:$PATH "$libs/ld-linux-x86-64.so.2" --library-path "$libs" "$ram/base/usr/bin/chunkah" build \
+        --rootfs "$ram/image" --config "$out/config.json" \
         --prune /sysroot/ --label ostree.commit- --label ostree.final-diffid- --label rpmostree.inputhash- \
         --label "ostree.linux=$(ls "$ram/image/usr/lib/modules")" --label org.opencontainers.image.title=Hale --label org.opencontainers.image.version=0.1 \
-        --max-layers 96 --skip-special-files --source-date-epoch "$(date +%s)" -t hale -o oci:/out/raw
+        --max-layers 96 --skip-special-files --source-date-epoch "$(date +%s)" -t hale -o "oci:$out/raw" 2>&1 | tail -3
     say "compressing"
-    skopeo copy -q --dest-compress-format zstd --dest-compress-level 9 "oci:$out/raw:hale" "oci:$out/new:hale"
-    rm -rf "$out/oci" "$out/raw"; mv "$out/new" "$out/oci"
+    # Copying over the previous result reuses every layer that did not change.
+    skopeo copy -q --dest-compress-format zstd --dest-compress-level "${LEVEL:-9}" "oci:$out/raw:hale" "oci:$out/oci:hale"
+    rm -rf "$out/raw"
+    python3 -I "$here/prune-layout.py" "$out/oci"
     skopeo inspect "oci:$out/oci:hale" | jq -r '"image \(.Digest)  layers \(.Layers|length)  size \([.LayersData[].Size]|add/1048576|floor) MiB"'
 fi
 say "done"
