@@ -1,0 +1,41 @@
+#!/bin/bash
+# Build repositories of Hale and collect what each one installs.
+#
+# usage: parts.sh NAME...
+#   needs  /content/src/NAME      the repository, with a Makefile that follows core/CONTRACTS.md
+#   makes  /content/parts/NAME    the result of its "make install DESTDIR="
+# They are built side by side; the log of each is /content/jobs/part-NAME.log.
+set -euo pipefail
+
+(($#)) || { echo "usage: parts.sh NAME..." >&2; exit 64; }
+export HOME=/root
+mkdir -p /content/parts /content/jobs
+
+part() {
+    local name=$1 new=/content/parts/.new-$1
+    cd "/content/src/$name"
+    make build
+    rm -rf "$new"
+    make install DESTDIR="$new" PREFIX=/usr
+    [[ -n $(find "$new" -type f -print -quit) ]] || { echo "nothing was installed"; return 1; }
+    rm -rf "/content/parts/$name"
+    mv "$new" "/content/parts/$name"
+}
+
+declare -A running
+for name in "$@"; do
+    [[ $name =~ ^[a-z-]+$ && -f /content/src/$name/Makefile ]] || { echo "parts.sh: no repository $name" >&2; exit 1; }
+    (set -e; part "$name") > "/content/jobs/part-$name.log" 2>&1 &
+    running[$name]=$!
+done
+failed=0
+for name in "${!running[@]}"; do
+    if wait "${running[$name]}"; then
+        printf '%-14s %5s MiB  %s files\n' "$name" "$(du -sm "/content/parts/$name" | cut -f1)" "$(find "/content/parts/$name" -type f | wc -l)"
+    else
+        failed=1
+        echo "$name FAILED:"
+        tail -15 "/content/jobs/part-$name.log"
+    fi
+done
+exit "$failed"
