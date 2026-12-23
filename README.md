@@ -6,12 +6,16 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 |---|---|
 | `cmd/hale-registry` | serves an image to a test machine without publishing it |
 | `cmd/hale-vm` | starts a test machine and uses it like a person: keys, pointer, pictures, a shell |
-| `colab/build-image.sh` | builds the system image on a build machine |
-| `colab/build-iso.sh` | builds the installation medium |
+| `colab/setup.sh`, `colab/toolchains.sh` | prepare a new build machine; compilers for the parts |
+| `colab/parts.sh` | builds other repositories and collects what they install |
+| `colab/build-image.sh` | builds the system image out of `image` and the parts |
+| `colab/build-iso.sh` | builds the installation medium out of `iso` and the parts |
 | `colab/in-root.sh` | runs a command inside an unpacked system |
 | `colab/shot.sh` | starts the desktop without a screen and takes a picture |
 | `colab/lint.sh` | runs bootc's own checks on an unpacked system |
-| `colab/base.sh`, `colab/unpack.py` | fetch and unpack the base image |
+| `colab/base.sh`, `colab/unpack.py`, `colab/prepare-base.sh` | fetch and unpack the base image |
+| `colab/prune-layout.py` | drops layers a finished image no longer uses |
+| `vm/install-by-hand.sh` | installs an image on a test machine without the installer |
 
 `make check` tests the tools, `make build` compiles them into `build/`.
 
