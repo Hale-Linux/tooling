@@ -1,4 +1,7 @@
-"""Remove from an OCI layout every blob that its images do not use.  usage: prune-layout.py LAYOUT"""
+"""Remove from an OCI layout every blob that its images do not use.  usage: prune-layout.py LAYOUT
+
+When a new image takes over a tag, skopeo keeps the old one without a tag; that one goes too.
+"""
 
 import json
 import pathlib
@@ -21,7 +24,7 @@ def use(descriptor):
 
 index = json.loads((layout / "index.json").read_text())
 newest = {m.get("annotations", {}).get("org.opencontainers.image.ref.name", ""): m for m in index["manifests"]}
-index["manifests"] = list(newest.values())
+index["manifests"] = [m for tag, m in newest.items() if tag] or list(newest.values())
 (layout / "index.json").write_text(json.dumps(index))
 for manifest in index["manifests"]:
     use(manifest)
