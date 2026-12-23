@@ -1,0 +1,48 @@
+#!/bin/bash
+# Checks an installed and started Hale from the inside, as root:  check-system.sh [USER]
+# With a user name it also checks that person's running session.
+set -uo pipefail
+
+person=${1:-}
+bad=0
+check() { if eval "$2" > /dev/null 2>&1; then printf '  ok    %s\n' "$1"; else printf '  FAIL  %s\n' "$1"; bad=$((bad + 1)); fi; }
+show() { printf '  %-22s %s\n' "$1" "$2"; }
+
+echo "System"
+check "started completely" '[[ $(systemctl is-system-running) == running ]]'
+check "no service failed" '[[ -z $(systemctl --failed --no-legend) ]]'
+check "is Hale" 'grep -q "^ID=hale$" /etc/os-release'
+check "was started from the image" '[[ $(bootc status --json | jq -r .status.booted.image.image.image) == */hale* ]]'
+check "programs cannot be changed" '! touch /usr/bin/hale-test'
+check "SELinux protects" '[[ $(getenforce) == Enforcing ]]'
+check "SELinux had nothing to refuse" '! journalctl -b -q _TRANSPORT=audit | grep -q "avc:  denied"'
+check "firewall runs" 'systemctl is-active -q firewalld'
+check "no remote login" '! ss -Hltn | grep -qE ":22\b"'
+check "compressed memory is on" 'swapon --show=NAME --noheadings | grep -q zram'
+check "no program crashed" '[[ -z $(coredumpctl list --no-legend 2>/dev/null) ]]'
+check "disk is healthy" '! btrfs device stats /sysroot | grep -vE " 0$"'
+check "boot partition has room" '(( $(df --output=avail -m /boot | tail -1) > 900 ))'
+check "Flathub is known" 'flatpak remotes --system | grep -q flathub'
+
+if [[ -n $person ]]; then
+    echo "Session of $person"
+    id=$(id -u "$person")
+    as() { runuser -u "$person" -- env XDG_RUNTIME_DIR="/run/user/$id" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$id/bus" "$@"; }
+    check "uses fish" '[[ $(getent passwd "$person") == *:/usr/bin/fish ]]'
+    check "runs on Wayland" 'loginctl list-sessions --json=short | jq -e ".[] | select(.user == \"$person\" and .seat == \"seat0\")" && pgrep -u "$person" -x kwin_wayland'
+    check "the desktop runs" 'pgrep -u "$person" -x plasmashell'
+    check "no part of the session failed" '[[ -z $(as systemctl --user --failed --no-legend) ]]'
+    check "sound works" 'as wpctl status'
+fi
+
+echo "Numbers"
+show "start" "$(systemd-analyze time | head -1 | sed 's/Startup finished in //')"
+show "memory used" "$(free -m | awk '/^Mem/ {print $3 " MiB of " $2}' 2>/dev/null || free -m | sed -n 2p)"
+show "processes" "$(ps -e --no-headers | grep -vc '\[') and $(systemctl list-units --type=service --state=running --no-legend | wc -l) services"
+show "disk used" "$(df -h --output=used /sysroot | tail -1 | tr -d ' ')"
+show "errors in the log" "$(journalctl -b -q -p err -o cat | sort -u | wc -l)"
+journalctl -b -q -p err -o cat | sort | uniq -c | sort -rn | head -12 | cut -c1-220
+
+echo
+if ((bad)); then echo "$bad checks failed"; exit 1; fi
+echo "all checks passed"

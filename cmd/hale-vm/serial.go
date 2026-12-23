@@ -25,7 +25,7 @@ func (v machine) shell(command string, patience time.Duration) (string, int, err
 	}
 	mark := strconv.FormatInt(time.Now().UnixNano(), 36)
 	// The marks are put together by the shell, so the echo of this line does not contain them.
-	line := fmt.Sprintf(" stty -echo; printf '\\n%%s%%s\\n' BEGIN- %s; echo %s | base64 -d | bash 2>&1; printf '\\n%%s%%s-%%d-\\n' END- %s $?\n",
+	line := fmt.Sprintf(" stty -echo; printf '\\n%%s%%s\\n' BEGIN- %s; echo %s | base64 -d | env SYSTEMD_PAGER= PAGER=cat SYSTEMD_COLORS=0 bash 2>&1; printf '\\n%%s%%s-%%d-\\n' END- %s $?\n",
 		mark, base64.StdEncoding.EncodeToString([]byte(command)), mark)
 	if err := send(conn, line); err != nil {
 		return "", 0, err
