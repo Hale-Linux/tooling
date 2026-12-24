@@ -63,7 +63,7 @@ if [[ -n $prepare ]]; then
 fi
 vm sh -t 60 "$engine probe > /run/probe.json
 jq -c '{firmware,secure_boot,memory_mb,disks:[.disks[]|{path,size,usable,parts:[.parts[]|{path,fs,os}],free}]}' /run/probe.json
-jq '(input.disks[0].free | max_by(.size)) as \$free | if .disk.mode == \"alongside\" and .disk.size == 0 and \$free then
+jq 'input.disks[0] as \$disk | (\$disk.free | max_by(.size)) as \$free | .disk.mark = \$disk.mark | if .disk.mode == \"alongside\" and .disk.size == 0 and \$free then
     .disk += \$free else . end' /run/plan.json /run/probe.json > /run/plan && mv /run/plan /run/plan.json
 jq -c '.disk | del(.passphrase)' /run/plan.json"
 vm sh -t 60 "$engine check < /run/plan.json"
