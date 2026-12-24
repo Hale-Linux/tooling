@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "language": "tr",
+  "locale": "tr_TR.UTF-8",
+  "timezone": "Europe/Istanbul",
+  "keyboard": {
+    "layout": "tr",
+    "variant": ""
+  },
+  "disk": {
+    "mode": "erase",
+    "path": "/dev/vda",
+    "start": 0,
+    "size": 0,
+    "encrypt": false,
+    "passphrase": ""
+  },
+  "user": {
+    "name": "deniz",
+    "full_name": "Deniz Kaya",
+    "password": "hale1234",
+    "autologin": false,
+    "picture": "fener"
+  },
+  "hostname": "hale",
+  "apps": [],
+  "memo": {
+    "mode": "later",
+    "provider": "",
+    "api_key": "",
+    "model": ""
+  },
+  "image": {
+    "source": "docker://10.0.2.2:5000/hale-linux/hale:45",
+    "target": "ghcr.io/hale-linux/hale:45",
+    "insecure": true
+  },
+  "look": "day"
+}
