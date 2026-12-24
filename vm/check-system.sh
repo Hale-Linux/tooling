@@ -7,6 +7,8 @@ person=${1:-}
 bad=0
 check() { if eval "$2" > /dev/null 2>&1; then printf '  ok    %s\n' "$1"; else printf '  FAIL  %s\n' "$1"; bad=$((bad + 1)); fi; }
 show() { printf '  %-22s %s\n' "$1" "$2"; }
+# Without the question that "bootc status" asks the kernel on purpose with a label that does not exist.
+refused() { journalctl -b -q -o cat _TRANSPORT=audit | grep "avc:  denied" | grep -v 'mac_admin.*comm="chcon"'; }
 
 echo "System"
 check "started completely" '[[ $(systemctl is-system-running) == running ]]'
@@ -15,7 +17,8 @@ check "is Hale" 'grep -q "^ID=hale$" /etc/os-release'
 check "was started from the image" '[[ $(bootc status --json | jq -r .status.booted.image.image.image) == */hale* ]]'
 check "programs cannot be changed" '! touch /usr/bin/hale-test'
 check "SELinux protects" '[[ $(getenforce) == Enforcing ]]'
-check "SELinux had nothing to refuse" '[[ -z $(journalctl -b -q -o cat _TRANSPORT=audit | grep "avc:  denied") ]]'
+check "SELinux had nothing to refuse" '[[ -z $(refused) ]]'
+refused | sed -E 's/.*denied +//; s/pid=[0-9]+ //; s/ (dev|ino)="?[^ ]*//g' | sort | uniq -c | sort -rn | head -5 | cut -c1-200
 check "firewall runs" 'systemctl is-active -q firewalld'
 check "no remote login" '[[ -z $(ss -Hltn "sport = :22") ]]'
 check "compressed memory is on" 'swapon --show=NAME --noheadings | grep -q zram'
