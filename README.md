@@ -10,6 +10,8 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `colab/parts.sh` | builds other repositories and collects what they install |
 | `colab/build-image.sh` | builds the system image out of `image` and the parts |
 | `colab/build-iso.sh` | builds the installation medium out of `iso` and the parts |
+| `colab/release-image.sh` | gives a finished image to GitHub, which signs and publishes it |
+| `colab/publish-image.sh` | signs an image and sends it to a registry; the workflow of `image` uses it |
 | `colab/in-root.sh` | runs a command inside an unpacked system |
 | `colab/shot.sh` | starts the desktop without a screen and takes a picture |
 | `colab/lint.sh` | runs bootc's own checks on an unpacked system |
