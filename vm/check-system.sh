@@ -7,8 +7,12 @@ person=${1:-}
 bad=0
 check() { if eval "$2" > /dev/null 2>&1; then printf '  ok    %s\n' "$1"; else printf '  FAIL  %s\n' "$1"; bad=$((bad + 1)); fi; }
 show() { printf '  %-22s %s\n' "$1" "$2"; }
-# Without the question that "bootc status" asks the kernel on purpose with a label that does not exist.
-refused() { journalctl -b -q -o cat _TRANSPORT=audit | grep 'avc:  denied.*permissive=0' | grep -v 'mac_admin.*comm="chcon"'; }
+# Without the question that "bootc status" asks the kernel on purpose with a label that does not exist, and without a note of
+# systemd-hostnamed that Fedora's rules forget: it is to go away when the network has a name for the computer, and changes nothing.
+refused() {
+    journalctl -b -q -o cat _TRANSPORT=audit | grep 'avc:  denied.*permissive=0' |
+        grep -v -e 'mac_admin.*comm="chcon"' -e 'unlink.*name="default-hostname".*:systemd_hostnamed_t:'
+}
 
 echo "System"
 check "started completely" '[[ $(systemctl is-system-running) == running ]]'
