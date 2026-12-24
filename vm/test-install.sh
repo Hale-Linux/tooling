@@ -3,11 +3,12 @@
 # installed disk alone and checks the system from the inside.
 #
 # usage: test-install.sh [-n NAME] [-m MiB] [-d SIZE] [-i ISO] PLAN.json [FLAG...]
+#   ISO        ~/.cache/hale/iso/hale.iso unless given. The large medium installs the image it carries and works
+#              with -offline; for the small one the plan has to name a registry, such as this computer:
+#              hale-registry hale-linux/hale=$HOME/.cache/hale/oci    is docker://10.0.2.2:5000/hale-linux/hale:45
 #   PLAN.json  what the installer screens would send (core/CONTRACTS.md, chapter 5); the disk is /dev/vda
-#   FLAG       for "hale-vm start", used for the medium and for the installed disk: -bios, -secureboot
+#   FLAG       for "hale-vm start", used for the medium and for the installed disk: -bios, -secureboot, -offline
 #
-# Needs ~/.cache/hale/iso/hale.iso and this computer as registry:
-#   hale-registry -files ~/.cache/hale/files hale-linux/hale=$HOME/.cache/hale/oci
 # The machine keeps running at the end:  hale-vm -n NAME stop
 set -euo pipefail
 
@@ -17,7 +18,7 @@ name=install memory=3072 size=40G iso=$cache/iso/hale.iso
 while getopts n:m:d:i: option; do
     case $option in
         n) name=$OPTARG ;; m) memory=$OPTARG ;; d) size=$OPTARG ;; i) iso=$OPTARG ;;
-        *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 64 ;;
+        *) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 64 ;;
     esac
 done
 shift $((OPTIND - 1))
@@ -45,10 +46,16 @@ EOF
 
 say "starting the medium"
 rm -f "$disk"
-cp "$plan" "$cache/files/plan-$name.json"
 vm start -mem "$memory" -cpus 4 -disk "$disk:$size" -iso "$medium" "$@"
-vm sh -t 120 "curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /run/plan.json http://10.0.2.2:5000/files/plan-$name.json 2>/dev/null && $engine probe | jq -c '{firmware,secure_boot,memory_mb,disks:[.disks[]|{path,size,usable}]}'"
-rm -f "$cache/files/plan-$name.json"
+vm sh -t 120 "echo $(jq -c . "$plan" | base64 -w0) | base64 -d > /run/plan.json
+if [ -e /run/initramfs/live/images/hale/index.json ]; then
+    until [ -s /run/hale/image.json ]; do sleep 0.5; done
+    jq '.image = input' /run/plan.json /run/hale/image.json > /run/plan && mv /run/plan /run/plan.json
+else
+    nm-online -q -t 90
+fi
+jq -c .image /run/plan.json
+$engine probe | jq -c '{firmware,secure_boot,memory_mb,disks:[.disks[]|{path,size,usable}]}'"
 vm sh -t 60 "$engine check < /run/plan.json"
 
 say "installing"
