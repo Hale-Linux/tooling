@@ -49,6 +49,9 @@ say "lint"; bash "$here/lint.sh" "$ram/image"
 
 if ((pack)); then
     say "layers"
+    own=("${parts[@]/#//content/parts/}")
+    rm -rf "$ram/rest"; cp -al "$ram/image" "$ram/rest"
+    python3 -I "$here/part-layers.py" leave-out "$ram/rest" "${own[@]}"
     rm -rf "$out/raw"; mkdir -p "$out"
     skopeo inspect --config "dir:/content/work/base" | jq -c '.config | del(.Labels["org.opencontainers.image.version"])' > "$out/config.json"
     # The layering tool only reads files and asks rpm, so it runs with Fedora's own libraries and
@@ -59,10 +62,12 @@ if ((pack)); then
         "$ram/base/usr/lib/rpm" "$libs/ld-linux-x86-64.so.2" "$libs" "$ram/base/usr/bin/rpm" > "$out/bin/rpm"
     chmod +x "$out/bin/rpm"
     PATH=$out/bin:$PATH "$libs/ld-linux-x86-64.so.2" --library-path "$libs" "$ram/base/usr/bin/chunkah" build \
-        --rootfs "$ram/image" --config "$out/config.json" \
+        --rootfs "$ram/rest" --config "$out/config.json" \
         --prune /sysroot/ --label ostree.commit- --label ostree.final-diffid- --label rpmostree.inputhash- \
         --label "ostree.linux=$(ls "$ram/image/usr/lib/modules")" --label org.opencontainers.image.title=Hale --label org.opencontainers.image.version=0.1 \
         --max-layers 96 --skip-special-files --source-date-epoch "$(date +%s)" -t hale -o "oci:$out/raw" 2>&1 | tail -3
+    python3 -I "$here/part-layers.py" add "$out/raw" "$ram/image" "${own[@]}"
+    rm -rf "$ram/rest"
     say "compressing"
     # Copying over the previous result reuses every layer that did not change.
     skopeo copy -q --dest-compress-format zstd --dest-compress-level "${LEVEL:-9}" "oci:$out/raw:hale" "oci:$out/oci:hale"
