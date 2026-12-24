@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"net"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -60,5 +63,48 @@ func TestShellWaitsForPrompt(t *testing.T) {
 	}
 	if got := <-early; strings.Trim(got, "\n") != "" {
 		t.Errorf("typed %q before the prompt", got)
+	}
+}
+
+// A real shell on the other end, and a line that loses characters the first time it is typed.
+func TestCommandIsTypedAgainWhenItArrivesBroken(t *testing.T) {
+	dir := t.TempDir()
+	door, err := net.Listen("unix", dir+"/serial.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer door.Close()
+	go func() {
+		theirs, err := door.Accept()
+		if err != nil {
+			return
+		}
+		defer theirs.Close()
+		for lines, typed := bufio.NewReader(theirs), 0; ; {
+			line, err := lines.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if line = strings.TrimLeft(line, "\x03"); strings.TrimSpace(line) != "" {
+				if typed++; typed == 1 {
+					line = strings.Replace(line, "c=", "c=_PA_", 1)
+				}
+				out, _ := exec.Command("bash", "-c", strings.Replace(line, "stty -echo;", "", 1)).CombinedOutput()
+				_, _ = theirs.Write(out)
+			}
+			_, _ = theirs.Write([]byte("sh-5.3# "))
+		}
+	}()
+	ours, err := net.Dial("unix", dir+"/serial.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ours.Close()
+	out, code, err := converse(ours, "echo ran >> "+dir+"/runs; echo 'ığüşöç'; exit 3", time.Now().Add(20*time.Second))
+	if err != nil || out != "ığüşöç" || code != 3 {
+		t.Fatalf("got %q, %d, %v", out, code, err)
+	}
+	if ran, _ := os.ReadFile(dir + "/runs"); string(ran) != "ran\n" {
+		t.Errorf("ran %q", ran)
 	}
 }

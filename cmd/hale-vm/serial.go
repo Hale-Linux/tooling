@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -21,30 +22,65 @@ func (v machine) shell(command string, patience time.Duration) (string, int, err
 		return "", 0, err
 	}
 	defer conn.Close()
-	end := time.Now().Add(patience)
-	if err := waitPrompt(conn, end); err != nil {
-		return "", 0, err
-	}
-	if err := conn.SetDeadline(end); err != nil {
-		return "", 0, err
-	}
-	mark := strconv.FormatInt(time.Now().UnixNano(), 36)
-	// The marks are put together by the shell, so the echo of this line does not contain them.
-	line := fmt.Sprintf(" stty -echo; printf '\\n%%s%%s\\n' BEGIN- %s; echo %s | base64 -d | env SYSTEMD_PAGER= PAGER=cat SYSTEMD_COLORS=0 bash 2>&1; printf '\\n%%s%%s-%%d-\\n' END- %s $?\n",
-		mark, base64.StdEncoding.EncodeToString([]byte(command)), mark)
-	if err := send(conn, line); err != nil {
-		return "", 0, err
-	}
-	var seen []byte
-	for buffer := make([]byte, 65536); ; {
-		n, err := conn.Read(buffer)
-		seen = append(seen, buffer[:n]...)
-		out, code, done := answer(seen, mark)
-		if done {
-			return out, code, nil
+	return converse(conn, command, time.Now().Add(patience))
+}
+
+// converse types the command and reads the answer. While the machine starts, messages of the system get
+// into the line that is being typed; the shell therefore checks what arrived, and the line is typed again
+// until it arrives whole. It never runs twice.
+func converse(conn net.Conn, command string, end time.Time) (string, int, error) {
+	for try := 0; time.Now().Before(end); try++ {
+		if err := waitPrompt(conn, end); err != nil {
+			return "", 0, err
 		}
-		if err != nil {
-			return out, 0, fmt.Errorf("no answer from the shell: %w", err)
+		mark := strconv.FormatInt(time.Now().UnixNano(), 36)
+		if err := send(conn, lineFor(command, mark)); err != nil {
+			return "", 0, err
+		}
+		out, code, begun, err := listen(conn, mark, end)
+		if begun || err != nil {
+			return out, code, err
+		}
+		_, _ = conn.Write([]byte{3}) // Ctrl+C: leave whatever the shell made of the broken line
+	}
+	return "", 0, errors.New("the command never arrived whole")
+}
+
+// lineFor is what gets typed. The marks are put together by the shell, so that the echo of the line does
+// not contain them.
+func lineFor(command, mark string) string {
+	text := base64.StdEncoding.EncodeToString([]byte(command))
+	sum := sha256.Sum256([]byte(text))
+	return fmt.Sprintf(" stty -echo; c=%s; if [ \"$(printf %%s \"$c\" | sha256sum | cut -c1-16)\" = %x ]; then"+
+		" printf '\\n%%s%%s\\n' BEGIN- %s; echo $c | base64 -d | env SYSTEMD_PAGER= PAGER=cat SYSTEMD_COLORS=0 bash 2>&1;"+
+		" printf '\\n%%s%%s-%%d-\\n' END- %s $?; else printf '\\n%%s%%s\\n' AGAIN- %s; fi\n", text, sum[:8], mark, mark, mark)
+}
+
+// listen reads until the marked command has ended. begun is false when it was not started at all.
+func listen(conn net.Conn, mark string, end time.Time) (out string, code int, begun bool, err error) {
+	var seen []byte
+	start := time.Now().Add(5 * time.Second)
+	for buffer := make([]byte, 65536); ; {
+		limit := end
+		if !begun && start.Before(end) {
+			limit = start
+		}
+		if err := conn.SetReadDeadline(limit); err != nil {
+			return "", 0, begun, err
+		}
+		n, readErr := conn.Read(buffer)
+		seen = append(seen, buffer[:n]...)
+		begun = begun || bytes.Contains(seen, []byte("BEGIN-"+mark))
+		out, code, done := answer(seen, mark)
+		switch {
+		case done:
+			return out, code, true, nil
+		case !begun && bytes.Contains(seen, []byte("AGAIN-"+mark)):
+			return "", 0, false, nil
+		case errors.Is(readErr, os.ErrDeadlineExceeded) && !begun:
+			return "", 0, false, nil
+		case readErr != nil:
+			return out, 0, begun, fmt.Errorf("no answer from the shell: %w", readErr)
 		}
 	}
 }
