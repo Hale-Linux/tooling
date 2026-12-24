@@ -20,7 +20,7 @@ person=$1 password=$2 version=$3 picture=0
 mkdir -p "$out"
 vm() { "$tools/build/hale-vm" -n "$name" "$@"; }
 say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
-shot() { vm shot "$out/$(printf '%02d' "$((++picture))")-$1.png"; }
+shot() { picture=$((picture + 1)); vm shot "$out/$(printf '%02d' "$picture")-$1.png"; }
 # Waits until a command succeeds inside; the last thing on the screen helps when it never does.
 await() {
     local what=$1 end=$((SECONDS + $2)); shift 2
