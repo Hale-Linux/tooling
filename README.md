@@ -29,3 +29,7 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 
 A build machine needs neither podman nor a privileged container; the scripts run on a Google Colab
 machine and in any Ubuntu 24.04 container.
+
+## Licence
+
+GPL-3.0-or-later, see `LICENSE`.
