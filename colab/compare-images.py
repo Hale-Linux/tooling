@@ -37,10 +37,11 @@ def files(layout, layer):
 
 old, new = layers(sys.argv[1]), layers(sys.argv[2])
 kept = {l["digest"] for l in old} & {l["digest"] for l in new}
-before = {}
+before = collections.defaultdict(list)  # several, because many layers bring the same folder
 for layer in old:
     if layer["digest"] not in kept:
-        before.update(files(sys.argv[1], layer))
+        for name, state in files(sys.argv[1], layer).items():
+            before[name].append(state)
 
 changed = [l for l in new if l["digest"] not in kept]
 print(f"{len(changed)} of {len(new)} layers are new, {sum(l['size'] for l in changed) / 1048576:.0f} MiB")
@@ -52,8 +53,8 @@ for layer in changed:
     for name, state in now.items():
         if name not in before:
             reasons["new"].append(name)
-        elif before[name] != state:
-            reasons["+".join(f for f, a, b in zip(FIELDS, before[name], state) if a != b)].append(name)
+        elif state not in before[name]:
+            reasons["+".join(f for f, a, b in zip(FIELDS, before[name][-1], state) if a != b)].append(name)
     print(f"\n{layer['size'] / 1048576:7.1f} MiB, {len(now)} files")
     if not reasons:
         print("        the same files, grouped differently")
