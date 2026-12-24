@@ -3,8 +3,9 @@
 # installed disk alone and checks the system from the inside.
 #
 # usage: test-install.sh [-n NAME] [-m MiB] [-d SIZE] [-i ISO] [-p SCRIPT] PLAN.json [FLAG...]
-#   ISO        ~/.cache/hale/iso/hale.iso unless given. The large medium installs the image it carries and works
-#              with -offline; for the small one the plan has to name a registry, such as this computer:
+#   ISO        ~/.cache/hale/iso/hale.iso unless given. The large medium asks the registry for a newer system, as the
+#              pages do, and installs the image it carries when there is none, or with -offline. For the small one
+#              the plan has to name a registry, such as this computer:
 #              hale-registry hale-linux/hale=$HOME/.cache/hale/oci    is docker://10.0.2.2:5000/hale-linux/hale:45
 #   SCRIPT     runs as root on the medium before the installer looks at the disk, such as windows-disk.sh
 #   PLAN.json  what the installer screens would send (core/CONTRACTS.md, chapter 5); the disk is /dev/vda.
@@ -25,6 +26,7 @@ while getopts n:m:d:i:p: option; do
 done
 shift $((OPTIND - 1))
 plan=${1:?no plan given}; shift
+online=true; if [[ " $* " == *" -offline "* ]]; then online=false; fi
 jq -e .version "$plan" > /dev/null
 disk=$cache/vm/$name.qcow2 medium=$cache/vm/$name.iso
 engine=/usr/libexec/hale/hale-install
@@ -52,7 +54,9 @@ vm start -mem "$memory" -cpus 4 -disk "$disk:$size" -iso "$medium" "$@"
 vm sh -t 120 "echo $(jq -c . "$plan" | base64 -w0) | base64 -d > /run/plan.json
 if [ -e /run/initramfs/live/images/hale/index.json ]; then
     until [ -s /run/hale/image.json ]; do sleep 0.5; done
-    jq '.image = input' /run/plan.json /run/hale/image.json > /run/plan && mv /run/plan /run/plan.json
+    if $online && nm-online -q -t 60; then $engine newest < /run/hale/image.json; else jq '{state: \"offline\", image: .}' /run/hale/image.json; fi > /run/newest.json
+    jq -c '{newest: .state, bytes}' /run/newest.json
+    jq '.image = input.image' /run/plan.json /run/newest.json > /run/plan && mv /run/plan /run/plan.json
 else
     nm-online -q -t 90
 fi
