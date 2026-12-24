@@ -4,6 +4,7 @@
 # usage: build-iso.sh [--full] [PART...]
 #   --full also makes /content/out/hale-full.iso, which carries the image from /content/out/oci
 #   needs  /content/src/iso      the iso repository
+#          /content/src/image    for the key that signs Hale's updates
 #          /content/ram/base     an unpacked Fedora system with dnf5
 #          /content/parts/PART   what "make install DESTDIR=" of another repository produced
 #   makes  /content/out/hale.iso
@@ -48,6 +49,12 @@ for part in "$@"; do
     echo "added $part"
 done
 bash "$here/in-root.sh" "$ram/live" -b "$src:/ctx" /ctx/build/20-system.sh > /content/jobs/live-system.log 2>&1 || { tail -30 /content/jobs/live-system.log; exit 1; }
+# With Hale's key the installer may take a newer system from the internet than the one it carries; without it, never.
+signing=/content/src/image/signing rules=$ram/live/usr/share/containers/policy.json
+install -Dm644 "$signing/hale.pub" "$ram/live/usr/share/pki/containers/hale.pub"
+install -Dm644 "$signing/hale.yaml" "$ram/live/usr/share/containers/registries.d/hale.yaml"
+jq -f "$signing/policy.jq" "$rules" > "$rules.new"
+mv "$rules.new" "$rules"
 du -sm "$ram/live" | cut -f1 | sed 's/$/ MiB unpacked/'
 
 say "medium"
