@@ -26,6 +26,7 @@ type options struct {
 	iso                   string
 	kernel, initrd, args  string
 	bios, secure, gl      bool
+	window                bool
 	network               bool
 }
 
@@ -80,7 +81,15 @@ func (o options) commandLine(v machine) ([]string, error) {
 	}
 	card := "virtio-vga"
 	if o.gl {
-		card, args = "virtio-vga-gl", append(args, "-display", "egl-headless")
+		card = "virtio-vga-gl"
+	}
+	switch {
+	case o.window && o.gl:
+		args = append(args, "-display", "gtk,gl=on")
+	case o.window:
+		args = append(args, "-display", "gtk")
+	case o.gl:
+		args = append(args, "-display", "egl-headless")
 	}
 	args = append(args, "-device", fmt.Sprintf("%s,xres=%s,yres=%s", card, width, height))
 	if o.network {

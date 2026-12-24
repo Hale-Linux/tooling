@@ -176,6 +176,7 @@ func start(v machine, args []string) error {
 	flags.BoolVar(&o.bios, "bios", false, "old BIOS in place of UEFI")
 	flags.BoolVar(&o.secure, "secureboot", false, "firmware that can enforce Secure Boot")
 	flags.BoolVar(&o.gl, "gl", false, "3D acceleration through this computer's graphics card")
+	flags.BoolVar(&o.window, "window", false, "show the machine in a window, to use it by hand")
 	offline := flags.Bool("offline", false, "no network card")
 	_ = flags.Parse(args)
 	o.network = !*offline
