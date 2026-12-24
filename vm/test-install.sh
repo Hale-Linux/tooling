@@ -35,6 +35,7 @@ say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
 
 # The same medium with a root shell on the serial line: the menu's kernel arguments are exchanged in place,
 # so it still starts through its own boot loader.
+mkdir -p "$cache/vm"
 cp --reflink=auto "$iso" "$medium"
 python3 - "$medium" <<'EOF'
 import mmap, sys
