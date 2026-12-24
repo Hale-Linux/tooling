@@ -15,12 +15,12 @@ check "is Hale" 'grep -q "^ID=hale$" /etc/os-release'
 check "was started from the image" '[[ $(bootc status --json | jq -r .status.booted.image.image.image) == */hale* ]]'
 check "programs cannot be changed" '! touch /usr/bin/hale-test'
 check "SELinux protects" '[[ $(getenforce) == Enforcing ]]'
-check "SELinux had nothing to refuse" '! journalctl -b -q _TRANSPORT=audit | grep -q "avc:  denied"'
+check "SELinux had nothing to refuse" '[[ -z $(journalctl -b -q -o cat _TRANSPORT=audit | grep "avc:  denied") ]]'
 check "firewall runs" 'systemctl is-active -q firewalld'
-check "no remote login" '! ss -Hltn | grep -qE ":22\b"'
+check "no remote login" '[[ -z $(ss -Hltn "sport = :22") ]]'
 check "compressed memory is on" 'swapon --show=NAME --noheadings | grep -q zram'
-check "no program crashed" '[[ -z $(coredumpctl list --no-legend 2>/dev/null) ]]'
-check "disk is healthy" '! btrfs device stats /sysroot | grep -vE " 0$"'
+check "no program crashed" '[[ -z $(journalctl -b -q -o cat MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1) ]]'
+check "disk is healthy" '[[ -z $(btrfs device stats /sysroot | grep -vE " 0$") ]]'
 check "boot partition has room" '(( $(df --output=avail -m /boot | tail -1) > 900 ))'
 check "Flathub is known" 'flatpak remotes --system | grep -q flathub'
 
@@ -33,6 +33,16 @@ if [[ -n $person ]]; then
     check "the desktop runs" 'pgrep -u "$person" -x plasmashell'
     check "no part of the session failed" '[[ -z $(as systemctl --user --failed --no-legend) ]]'
     check "sound works" 'as wpctl status'
+
+    # What the assistant can and cannot do, asked with the rights of the person.
+    echo "Hale's own services"
+    ask() { as curl -s --max-time 20 --unix-socket /run/hale/sysd.sock -d "{\"tool\":\"$1\",\"action\":\"$2\",\"args\":{},\"approved\":true}" http://h/v1/execute; }
+    check "answer the assistant" 'ask sys_btrfs_snapshot list | grep -q "\"status\":\"ok\""'
+    check "can start programs of the system" 'ask sys_package_env bootc_status | grep -q "\"status\":\"ok\""'
+    check "are ready to ask the person" 'systemctl is-active -q hale-approve'
+    check "keep the approval door shut for programs" '! as curl -s --max-time 5 --unix-socket /run/hale/approve.sock http://h/'
+    check "leave programs no way to press keys" '! as test -w /dev/uinput && ! as test -r /dev/input/event0'
+    check "tell the desktop what happens" 'as busctl --user --timeout=5 get-property org.halelinux.Session1 /org/halelinux/Session1 org.halelinux.Session1 State'
 fi
 
 echo "Numbers"
