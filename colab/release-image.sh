@@ -12,9 +12,22 @@ layout=$1 name=$2 notes=$3 tag=${4:-45} repo=Hale-Linux/image
 [[ -s $layout/index.json && -s $notes ]] || { echo "release-image.sh: no image or no notes" >&2; exit 1; }
 
 work=$(mktemp -d "${layout%/}.XXXXXX"); trap 'rm -rf "$work"' EXIT
-tar -C "$layout" -cf "$work/hale-oci.tar" .
-sum=$(sha256sum "$work/hale-oci.tar" | cut -d' ' -f1)
+# In pieces: a line that breaks costs one of them and not everything, and pieces that arrived are not sent again.
+tar -C "$layout" --sort=name --mtime=@0 --owner=0 --group=0 -cf - . | tee >(sha256sum | cut -d' ' -f1 > "$work/sum") | split -b 64M -d -a 3 - "$work/hale-oci.tar."
+until [[ -s $work/sum ]]; do sleep 0.2; done
+sum=$(<"$work/sum")
 gh release view "$name" -R "$repo" >/dev/null 2>&1 || gh release create "$name" -R "$repo" --title "Hale $name" --notes-file "$notes"
-gh release upload "$name" "$work/hale-oci.tar" -R "$repo" --clobber
+there() { gh release view "$name" -R "$repo" --json assets --jq '.assets[] | select(.state == "uploaded") | "\(.name) \(.digest)"'; }
+have=$(there)
+for piece in "$work"/hale-oci.tar.*; do
+    file=$(basename "$piece") digest=sha256:$(sha256sum "$piece" | cut -d' ' -f1)
+    if grep -qxF "$file $digest" <<< "$have"; then continue; fi
+    for try in 1 2 3 4 5 6; do
+        timeout 600 gh release upload "$name" "$piece" -R "$repo" --clobber && break
+        ((try < 6)) || { echo "release-image.sh: $file does not arrive; run this again to go on from there" >&2; exit 1; }
+        sleep $((try * 5))
+    done
+    echo "$file"
+done
 gh workflow run publish.yml -R "$repo" -f release="$name" -f sha256="$sum" -f tag="$tag"
 echo "on its way: gh run list -R $repo -w publish.yml"
