@@ -20,7 +20,13 @@ import (
 	"time"
 )
 
-var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var (
+	digestPattern    = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	signaturePattern = regexp.MustCompile(`^sha256-[0-9a-f]{64}\.sig$`)
+)
+
+// refName is the annotation that holds the tag of an image in a layout.
+const refName = "org.opencontainers.image.ref.name"
 
 type descriptor struct {
 	MediaType   string            `json:"mediaType"`
@@ -74,7 +80,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serveManifest answers for a digest, or for any tag with the one image of the layout.
+// serveManifest answers for a digest, for the tag of a signature when the layout holds it, and for
+// any other tag with the one image of the layout.
 func (s *server) serveManifest(w http.ResponseWriter, r *http.Request, name, ref string) {
 	layout, ok := s.images[name]
 	if !ok {
@@ -83,12 +90,18 @@ func (s *server) serveManifest(w http.ResponseWriter, r *http.Request, name, ref
 	}
 	mediaType := "application/vnd.oci.image.manifest.v1+json"
 	if !digestPattern.MatchString(ref) {
-		top, err := topManifest(layout)
+		image, signatures, err := readIndex(layout)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		ref, mediaType = top.Digest, top.MediaType
+		if signaturePattern.MatchString(ref) {
+			if image, ok = signatures[ref]; !ok {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		ref, mediaType = image.Digest, image.MediaType
 	}
 	s.serveBlob(w, r, layout, ref, mediaType)
 }
@@ -152,21 +165,33 @@ func (w *slowWriter) Write(data []byte) (int, error) {
 	return n, err
 }
 
-func topManifest(layout string) (descriptor, error) {
+// readIndex finds the image of a layout and the signatures next to it, by their tags.
+func readIndex(layout string) (image descriptor, signatures map[string]descriptor, err error) {
 	raw, err := os.ReadFile(filepath.Join(layout, "index.json"))
 	if err != nil {
-		return descriptor{}, err
+		return image, nil, err
 	}
 	var index struct {
 		Manifests []descriptor `json:"manifests"`
 	}
 	if err := json.Unmarshal(raw, &index); err != nil {
-		return descriptor{}, fmt.Errorf("index.json: %w", err)
+		return image, nil, fmt.Errorf("index.json: %w", err)
 	}
-	if len(index.Manifests) != 1 || !digestPattern.MatchString(index.Manifests[0].Digest) {
-		return descriptor{}, errors.New("index.json must name exactly one image")
+	signatures, found := map[string]descriptor{}, 0
+	for _, manifest := range index.Manifests {
+		if !digestPattern.MatchString(manifest.Digest) {
+			return image, nil, errors.New("index.json holds a wrong digest")
+		}
+		if tag := manifest.Annotations[refName]; signaturePattern.MatchString(tag) {
+			signatures[tag] = manifest
+			continue
+		}
+		image, found = manifest, found+1
 	}
-	return index.Manifests[0], nil
+	if found != 1 {
+		return image, nil, errors.New("index.json must name exactly one image")
+	}
+	return image, signatures, nil
 }
 
 func parseImages(args []string) (map[string]string, error) {
@@ -176,7 +201,7 @@ func parseImages(args []string) (map[string]string, error) {
 		if !ok || name == "" {
 			return nil, fmt.Errorf("%q is not NAME=LAYOUT", arg)
 		}
-		if _, err := topManifest(layout); err != nil {
+		if _, _, err := readIndex(layout); err != nil {
 			return nil, fmt.Errorf("%s: %w", layout, err)
 		}
 		images[name] = layout

@@ -12,7 +12,10 @@ import (
 	"testing"
 )
 
-// writeLayout makes an image layout with one manifest and one layer and returns their digests.
+var signatureTag = "sha256-" + strings.Repeat("a", 64) + ".sig"
+
+// writeLayout makes an image layout with a manifest, its signature and one layer and returns the digests
+// of the manifest and the layer.
 func writeLayout(t *testing.T) (dir, manifest, layer string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -29,7 +32,9 @@ func writeLayout(t *testing.T) (dir, manifest, layer string) {
 	}
 	layer = put("layer data")
 	manifest = put(`{"schemaVersion":2}`)
-	index := fmt.Sprintf(`{"manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":%q}]}`, manifest)
+	kind := "application/vnd.oci.image.manifest.v1+json"
+	index := fmt.Sprintf(`{"manifests":[{"mediaType":%q,"digest":%q,"annotations":{%q:%q}},{"mediaType":%q,"digest":%q}]}`,
+		kind, put("signature"), refName, signatureTag, kind, manifest)
 	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(index), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +72,8 @@ func TestRegistry(t *testing.T) {
 		{"version check", "GET", "/v2/", nil, 200, ""},
 		{"manifest by tag", "GET", "/v2/hale-linux/hale/manifests/45", nil, 200, `{"schemaVersion":2}`},
 		{"manifest by digest", "GET", "/v2/hale-linux/hale/manifests/" + manifest, nil, 200, `{"schemaVersion":2}`},
+		{"signature", "GET", "/v2/hale-linux/hale/manifests/" + signatureTag, nil, 200, "signature"},
+		{"signature that is not there", "GET", "/v2/hale-linux/hale/manifests/sha256-" + strings.Repeat("b", 64) + ".sig", nil, 404, ""},
 		{"layer", "GET", "/v2/hale-linux/hale/blobs/" + layer, nil, 200, "layer data"},
 		{"part of a layer", "GET", "/v2/hale-linux/hale/blobs/" + layer, []string{"Range", "bytes=6-"}, 206, "data"},
 		{"other image", "GET", "/v2/other/manifests/45", nil, 404, ""},

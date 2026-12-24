@@ -99,7 +99,7 @@ func (o options) commandLine(v machine) ([]string, error) {
 	case o.secure:
 		args = append(args, "-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on",
 			"-drive", "if=pflash,format=raw,unit=0,readonly=on,file="+firmware+"OVMF_CODE.secboot.4m.fd",
-			"-drive", "if=pflash,format=raw,unit=1,file="+v.path("vars.fd"))
+			"-drive", "if=pflash,format=raw,unit=1,file="+v.path("vars-secure.fd"))
 	case o.bios:
 		args = append(args, "-machine", "q35")
 	default:
@@ -125,6 +125,33 @@ func (o options) commandLine(v machine) ([]string, error) {
 	return args, nil
 }
 
+// prepareFirmware gives the machine a store of its own for the firmware's settings. Without keys in that store
+// a firmware that could enforce Secure Boot lets everything pass, so the store for it has to be made first.
+func (v machine) prepareFirmware(o options) error {
+	if o.bios {
+		return nil
+	}
+	from, to := firmware+"OVMF_VARS.4m.fd", v.path("vars.fd")
+	if o.secure {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return err
+		}
+		from, to = filepath.Join(cache, "hale", "secure-vars.fd"), v.path("vars-secure.fd")
+	}
+	if _, err := os.Stat(to); err == nil {
+		return nil
+	}
+	vars, err := os.ReadFile(from)
+	if err != nil && o.secure {
+		return fmt.Errorf("%w\nmake it once with virt-firmware from PyPI:\n  virt-fw-vars --enroll-redhat --secure-boot --input %sOVMF_VARS.4m.fd --output %s", err, firmware, from)
+	}
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, vars, 0o600)
+}
+
 // start runs the machine in the background. If this computer ever runs out of memory the kernel
 // ends the machine first, not the person's own programs.
 func (v machine) start(o options) error {
@@ -137,14 +164,8 @@ func (v machine) start(o options) error {
 	for _, stale := range []string{"qmp.sock", "serial.sock", "serial.log"} {
 		_ = os.Remove(v.path(stale))
 	}
-	if _, err := os.Stat(v.path("vars.fd")); err != nil && !o.bios {
-		vars, err := os.ReadFile(firmware + "OVMF_VARS.4m.fd")
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(v.path("vars.fd"), vars, 0o600); err != nil {
-			return err
-		}
+	if err := v.prepareFirmware(o); err != nil {
+		return err
 	}
 	args, err := o.commandLine(v)
 	if err != nil {
