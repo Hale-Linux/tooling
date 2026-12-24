@@ -4,18 +4,19 @@
 # Run test-install.sh with an older image first; that machine is used. When the wanted version runs already, only the login
 # and the checks are left.
 #
-# usage: test-update.sh [-n NAME] [-o FOLDER] USER PASSWORD VERSION
+# usage: test-update.sh [-a] [-n NAME] [-o FOLDER] USER PASSWORD VERSION
+#   -a        nobody looks for it: the computer has to find it, fetch it and tell the person by itself
 #   VERSION   the number that has to run at the end, such as 0.2.1
 #   FOLDER    gets a picture of every step
 set -euo pipefail
 
 tools=$(dirname "$(dirname "$(realpath "$0")")")
-name=install out=.
-while getopts n:o: option; do
-    case $option in n) name=$OPTARG ;; o) out=$OPTARG ;; *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 64 ;; esac
+name=install out=. alone=
+while getopts an:o: option; do
+    case $option in a) alone=1 ;; n) name=$OPTARG ;; o) out=$OPTARG ;; *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 64 ;; esac
 done
 shift $((OPTIND - 1))
-(($# == 3)) || { sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 64; }
+(($# == 3)) || { sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 person=$1 password=$2 version=$3 picture=0
 mkdir -p "$out"
 vm() { "$tools/build/hale-vm" -n "$name" "$@"; }
@@ -64,11 +65,22 @@ vm sh "echo keep > /home/$person/keep.txt; chown $person: /home/$person/keep.txt
 before=$(image .status.booted.image.imageDigest) files=$(vm sh "find /home/$person -xdev -type f -not -path '*/.cache/*' | wc -l")
 echo "runs $before, $files files in the home folder"
 
+staged='bootc status --json | jq -e .status.staged'
+if [[ $alone ]]; then
+    say "at work, without a thought of updates"
+    end=$((SECONDS + 1800))
+    until vm sh -t 20 "$staged" > /dev/null 2>&1; do
+        ((SECONDS < end)) || { shot "waited-in-vain"; echo "test-update.sh: it did not come by itself" >&2; exit 1; }
+        vm key ctrl; sleep 5  # without a key now and then the screen would lock itself
+    done
+    sleep 3; shot message
+    vm sh 'journalctl -b -q -o short-monotonic --no-pager -u hale-update.service | cut -c1-160'
+fi
+
 say "Hale Center, page Updates"
 center updates
 
 # The computer looks by itself a few minutes after the start, so the new version may be there already.
-staged='bootc status --json | jq -e .status.staged'
 if ! vm sh -t 20 "$staged" > /dev/null 2>&1; then
     say "looking for the new version"
     vm key enter
