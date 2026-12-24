@@ -1,11 +1,12 @@
 #!/bin/bash
-# Run "bootc container lint" on an unpacked system tree. Changes nothing.
+# Run "bootc container lint" on an unpacked system tree. Changes nothing but the list below.
 #
 # usage: lint.sh ROOT
 #
 # bootc wants a real /proc and real mounts, which neither chroot nor proot can give on Colab.
 # So this boots Linux as an ordinary process (user-mode Linux) with the tree as its disk.
-# Exits with bootc's own exit code; warnings alone do not fail, with one exception: a folder that is only in the image's /var.
+# Exits with bootc's own exit code; warnings alone do not fail. Folders that a package has only in the image's /var are added to
+# usr/lib/tmpfiles.d/hale-var.conf in the tree.
 set -euo pipefail
 
 DEB=user-mode-linux_7.3um1_amd64.deb
@@ -50,9 +51,10 @@ TMPDIR=$try/mem timeout 600 "$uml" mem=3G seccomp=on rootfstype=hostfs rootflags
 sed -n '/^Lint\|^Checks\|^Warnings\|^error\|^lint exit\|^  /p' "$try/log" | grep -vE 'soft -|hard -' || true
 rc=$(sed -n 's/^lint exit code: \([0-9]*\).*/\1/p' "$try/log")
 [[ -n $rc ]] || { tail -20 "$try/log" >&2; echo "lint.sh: the check did not finish" >&2; exit 70; }
-# /var is handed out once, at the installation. Installed computers would never get this folder.
-if grep -E '^ +[dL]\+? /var/' "$try/log" > "$try/var"; then
-    echo "lint.sh: these lines belong in image/rootfs/usr/lib/tmpfiles.d/hale-var.conf:" >&2; cat "$try/var" >&2
-    exit 1
+# /var is handed out once, at the installation. Without a line, computers that are updated would never get a new folder; and which
+# folders there are changes with Fedora's packages, so nobody has to be there for it.
+if sed -nE 's/^ +([dL]\+? \/var\/.*)$/\1/p' "$try/log" | grep . > "$try/var"; then
+    mkdir -p "$ROOT/usr/lib/tmpfiles.d"; cat "$try/var" >> "$ROOT/usr/lib/tmpfiles.d/hale-var.conf"
+    echo "lint.sh: added to hale-var.conf, so that every computer has them:"; cat "$try/var"
 fi
 exit "$rc"
