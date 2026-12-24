@@ -17,6 +17,7 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `colab/prune-layout.py` | drops layers a finished image no longer uses |
 | `colab/compare-images.py` | shows what an update from one build to the next consists of |
 | `vm/install-by-hand.sh` | installs an image on a test machine without the installer |
+| `vm/try.sh` | installs and starts Hale in a window on this computer, for trying it by hand |
 | `vm/check-system.sh` | looks for faults from inside an installed system |
 | `vm/memory.sh` | shows which programs of a running system take the memory |
 

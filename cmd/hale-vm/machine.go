@@ -26,7 +26,7 @@ type options struct {
 	iso                   string
 	kernel, initrd, args  string
 	bios, secure, gl      bool
-	window                bool
+	window, diskFirst     bool
 	network               bool
 }
 
@@ -107,13 +107,17 @@ func (o options) commandLine(v machine) ([]string, error) {
 			"-drive", "if=pflash,format=raw,unit=0,readonly=on,file="+firmware+"OVMF_CODE.4m.fd",
 			"-drive", "if=pflash,format=raw,unit=1,file="+v.path("vars.fd"))
 	}
+	first := 1 // place of the medium in the order the firmware tries them
+	if o.diskFirst {
+		first = len(o.disks) + 2
+	}
 	for i, disk := range o.disks {
 		args = append(args, "-drive", fmt.Sprintf("if=none,id=disk%d,file=%s,format=qcow2,discard=unmap,cache=unsafe", i, disk),
 			"-device", fmt.Sprintf("virtio-blk-pci,drive=disk%d,bootindex=%d", i, i+2))
 	}
 	if o.iso != "" {
 		args = append(args, "-drive", "if=none,id=medium,media=cdrom,readonly=on,file="+o.iso,
-			"-device", "ide-cd,drive=medium,bootindex=1")
+			"-device", fmt.Sprintf("ide-cd,drive=medium,bootindex=%d", first))
 	}
 	if o.kernel != "" {
 		args = append(args, "-kernel", o.kernel, "-initrd", o.initrd, "-append", o.args)
