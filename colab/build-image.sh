@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the system image on the build machine and save it as an OCI layout.
 #
-# usage: build-image.sh [--no-pack] [PART...]
+# usage: build-image.sh [--no-pack] [PART...]      without names: everything in image/parts.txt
 #   needs  /content/src/image       the image repository
 #          /content/parts/PART      what "make install DESTDIR=" of another repository produced
 #   makes  /content/ram/image       the finished tree, checked by tests/image.sh
@@ -12,7 +12,10 @@ set -euo pipefail
 here=$(dirname "$(realpath "$0")")
 src=/content/src/image ram=/content/ram out=/content/out pack=1
 if [[ ${1:-} == --no-pack ]]; then pack=0; shift; fi
-parts=("$@")
+all=($(grep -v '^#' "$src/parts.txt")) parts=("$@") incomplete=
+if ((${#parts[@]} == 0)); then parts=("${all[@]}"); fi
+for part in "${all[@]}"; do [[ " ${parts[*]} " == *" $part "* ]] || incomplete+="$part "; done
+if [[ $incomplete ]]; then echo "for tests only, without: $incomplete"; fi
 say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
 inside() { bash "$here/in-root.sh" "$ram/image" -b "$src:/ctx" "$@"; }
 
@@ -43,7 +46,7 @@ done
 say "settings"; inside /ctx/build/20-system.sh
 say "initramfs"; inside /ctx/build/30-initramfs.sh > /content/jobs/initramfs.log 2>&1 || { tail -30 /content/jobs/initramfs.log; exit 1; }
 tail -1 /content/jobs/initramfs.log
-say "checks"; inside /ctx/tests/image.sh
+say "checks"; inside env HALE_INCOMPLETE="$incomplete" /ctx/tests/image.sh
 say "finishing"; inside env HALE_LINT=0 /ctx/build/40-finish.sh
 say "lint"; bash "$here/lint.sh" "$ram/image"
 
