@@ -2,11 +2,13 @@
 # Installs Hale in a virtual machine through the real medium and the installer's engine, then starts the
 # installed disk alone and checks the system from the inside.
 #
-# usage: test-install.sh [-n NAME] [-m MiB] [-d SIZE] [-i ISO] PLAN.json [FLAG...]
+# usage: test-install.sh [-n NAME] [-m MiB] [-d SIZE] [-i ISO] [-p SCRIPT] PLAN.json [FLAG...]
 #   ISO        ~/.cache/hale/iso/hale.iso unless given. The large medium installs the image it carries and works
 #              with -offline; for the small one the plan has to name a registry, such as this computer:
 #              hale-registry hale-linux/hale=$HOME/.cache/hale/oci    is docker://10.0.2.2:5000/hale-linux/hale:45
-#   PLAN.json  what the installer screens would send (core/CONTRACTS.md, chapter 5); the disk is /dev/vda
+#   SCRIPT     runs as root on the medium before the installer looks at the disk, such as windows-disk.sh
+#   PLAN.json  what the installer screens would send (core/CONTRACTS.md, chapter 5); the disk is /dev/vda.
+#              With the mode "alongside" and no place given, the largest free space is used.
 #   FLAG       for "hale-vm start", used for the medium and for the installed disk: -bios, -secureboot, -offline
 #
 # The machine keeps running at the end:  hale-vm -n NAME stop
@@ -14,11 +16,11 @@ set -euo pipefail
 
 tools=$(dirname "$(dirname "$(realpath "$0")")")
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/hale
-name=install memory=3072 size=40G iso=$cache/iso/hale.iso
-while getopts n:m:d:i: option; do
+name=install memory=3072 size=40G iso=$cache/iso/hale.iso prepare=
+while getopts n:m:d:i:p: option; do
     case $option in
-        n) name=$OPTARG ;; m) memory=$OPTARG ;; d) size=$OPTARG ;; i) iso=$OPTARG ;;
-        *) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 64 ;;
+        n) name=$OPTARG ;; m) memory=$OPTARG ;; d) size=$OPTARG ;; i) iso=$OPTARG ;; p) prepare=$OPTARG ;;
+        *) sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 64 ;;
     esac
 done
 shift $((OPTIND - 1))
@@ -54,8 +56,16 @@ if [ -e /run/initramfs/live/images/hale/index.json ]; then
 else
     nm-online -q -t 90
 fi
-jq -c .image /run/plan.json
-$engine probe | jq -c '{firmware,secure_boot,memory_mb,disks:[.disks[]|{path,size,usable}]}'"
+jq -c .image /run/plan.json"
+if [[ -n $prepare ]]; then
+    say "preparing the disk"
+    vm sh -t 180 "echo $(base64 -w0 "$prepare") | base64 -d | bash"
+fi
+vm sh -t 60 "$engine probe > /run/probe.json
+jq -c '{firmware,secure_boot,memory_mb,disks:[.disks[]|{path,size,usable,parts:[.parts[]|{path,fs,os}],free}]}' /run/probe.json
+jq '(input.disks[0].free | max_by(.size)) as \$free | if .disk.mode == \"alongside\" and .disk.size == 0 and \$free then
+    .disk += \$free else . end' /run/plan.json /run/probe.json > /run/plan && mv /run/plan /run/plan.json
+jq -c '.disk | del(.passphrase)' /run/plan.json"
 vm sh -t 60 "$engine check < /run/plan.json"
 
 say "installing"
