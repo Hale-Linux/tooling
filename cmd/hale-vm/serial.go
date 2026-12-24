@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -20,7 +21,11 @@ func (v machine) shell(command string, patience time.Duration) (string, int, err
 		return "", 0, err
 	}
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(patience)); err != nil {
+	end := time.Now().Add(patience)
+	if err := waitPrompt(conn, end); err != nil {
+		return "", 0, err
+	}
+	if err := conn.SetDeadline(end); err != nil {
 		return "", 0, err
 	}
 	mark := strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -42,6 +47,38 @@ func (v machine) shell(command string, patience time.Duration) (string, int, err
 			return out, 0, fmt.Errorf("no answer from the shell: %w", err)
 		}
 	}
+}
+
+// prompt is what the shell shows when it waits for a command, with or without control sequences around it.
+var prompt = regexp.MustCompile(`sh-[0-9.]+# (\x1b\[[0-9;?]*[a-zA-Z])*$`)
+
+// waitPrompt presses Enter until the shell answers with its prompt. A command that is typed earlier would go
+// to whatever reads the serial line at that moment, such as the boot menu, where every letter does something.
+func waitPrompt(conn net.Conn, end time.Time) error {
+	var seen []byte
+	buffer := make([]byte, 65536)
+	for time.Now().Before(end) {
+		if _, err := conn.Write([]byte("\n")); err != nil {
+			return err
+		}
+		if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+			return err
+		}
+		for {
+			n, err := conn.Read(buffer)
+			seen = append(seen, buffer[:n]...)
+			if prompt.Match(seen) {
+				return nil
+			}
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				break
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return errors.New("the shell on the serial line did not show its prompt")
 }
 
 // answer cuts out what the marked command printed so far, and tells whether it has ended and how.
