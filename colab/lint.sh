@@ -5,7 +5,7 @@
 #
 # bootc wants a real /proc and real mounts, which neither chroot nor proot can give on Colab.
 # So this boots Linux as an ordinary process (user-mode Linux) with the tree as its disk.
-# Exits with bootc's own exit code; warnings alone do not fail.
+# Exits with bootc's own exit code; warnings alone do not fail, with one exception: a folder that is only in the image's /var.
 set -euo pipefail
 
 DEB=user-mode-linux_7.3um1_amd64.deb
@@ -40,7 +40,7 @@ cat > "$try/root/lint-init" <<'X'
 export PATH=/usr/bin:/usr/sbin HOME=/tmp LANG=C.UTF-8 TERM=dumb
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev; ln -s /proc/self/fd /dev/fd
 for d in /run /tmp /var/tmp; do mount -t tmpfs tmpfs $d; done
-bootc container lint
+bootc container lint --no-truncate
 echo "lint exit code: $?"
 sync; echo o > /proc/sysrq-trigger; sleep 5
 X
@@ -50,4 +50,9 @@ TMPDIR=$try/mem timeout 600 "$uml" mem=3G seccomp=on rootfstype=hostfs rootflags
 sed -n '/^Lint\|^Checks\|^Warnings\|^error\|^lint exit\|^  /p' "$try/log" | grep -vE 'soft -|hard -' || true
 rc=$(sed -n 's/^lint exit code: \([0-9]*\).*/\1/p' "$try/log")
 [[ -n $rc ]] || { tail -20 "$try/log" >&2; echo "lint.sh: the check did not finish" >&2; exit 70; }
+# /var is handed out once, at the installation. Installed computers would never get this folder.
+if grep -E '^ +[dL]\+? /var/' "$try/log" > "$try/var"; then
+    echo "lint.sh: these lines belong in image/rootfs/usr/lib/tmpfiles.d/hale-var.conf:" >&2; cat "$try/var" >&2
+    exit 1
+fi
 exit "$rc"

@@ -1,13 +1,12 @@
 #!/bin/bash
 # Build the installation medium on the build machine.
 #
-# usage: build-iso.sh [--full] [PART...]
+# usage: build-iso.sh [--full]
 #   --full also makes /content/out/hale-full.iso, which carries the image from /content/out/oci
 #   needs  /content/src/iso      the iso repository
 #          /content/src/image    for the key that signs Hale's updates
 #          /content/ram/base     an unpacked Fedora system with dnf5
-#          /content/parts/brand  for the pictures that people choose for themselves
-#          /content/parts/PART   what "make install DESTDIR=" of another repository produced
+#          /content/parts/       what "parts.sh brand boot installer tooling memo-package" made
 #   makes  /content/out/hale.iso
 # The package step is kept in /content/ram/live.pkgs and repeated only when its lists change.
 set -euo pipefail
@@ -18,6 +17,13 @@ say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
 mkdir -p /content/out
 large=()
 if [[ ${1:-} == --full ]]; then shift; large=(/content/out/oci /content/out/hale-full.iso); fi
+(($# == 0)) || { sed -n '4,11s/^# \{0,1\}//p' "$0" >&2; exit 64; }
+# Fixed, so that none is forgotten: without memo-package-medium the medium works, and only the page for signing in to a
+# subscription fails.
+parts=(boot installer tooling memo-package-medium)
+for part in "${parts[@]}" brand; do
+    [[ -d /content/parts/$part ]] || { echo "build-iso.sh: the part $part is missing" >&2; exit 1; }
+done
 
 want=$(cat "$src"/packages.txt "$src"/prune.txt "$src/build/10-packages.sh" | sha256sum | cut -c1-16)
 if [[ $(cat "$ram/live.id" 2>/dev/null) != "$want" ]]; then
@@ -44,8 +50,7 @@ fi
 say "assembling"
 rm -rf "$ram/live" "$ram/live.side"
 cp -a "$ram/live.pkgs" "$ram/live"
-for part in "$@"; do
-    [[ -d /content/parts/$part ]] || { echo "no such part: $part" >&2; exit 1; }
+for part in "${parts[@]}"; do
     tar -C "/content/parts/$part" --owner=0 --group=0 -cf - . | tar -C "$ram/live" --keep-directory-symlink -xpf -
     echo "added $part"
 done

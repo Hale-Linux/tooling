@@ -43,6 +43,16 @@ inspect() {
     vm sh -t 90 "bash /run/check $person"
 }
 
+# Hale Center from the field, on the page about updates.
+center() {
+    local word="hale cen"; if [[ $(vm sh 'cat /etc/locale.conf') == *tr_TR* ]]; then word="hale mer"; fi
+    vm key meta; sleep 3
+    vm type "$word"; sleep 3; shot field
+    vm key enter
+    await "Hale Center" 30 "pgrep -u $person -x hale-center"
+    sleep 5; vm key ctrl+2; sleep 3; shot "$1"
+}
+
 say "the first login"
 login
 if vm sh "grep -qx 'VERSION=\"$version\"' /etc/os-release"; then
@@ -55,12 +65,7 @@ before=$(image .status.booted.image.imageDigest) files=$(vm sh "find /home/$pers
 echo "runs $before, $files files in the home folder"
 
 say "Hale Center, page Updates"
-vm key meta; sleep 3
-word="hale cen"; if [[ $(vm sh 'cat /etc/locale.conf') == *tr_TR* ]]; then word="hale mer"; fi
-vm type "$word"; sleep 3; shot field
-vm key enter
-await "Hale Center" 30 "pgrep -u $person -x hale-center"
-sleep 5; vm key ctrl+2; sleep 3; shot updates
+center updates
 
 # The computer looks by itself a few minutes after the start, so the new version may be there already.
 staged='bootc status --json | jq -e .status.staged'
@@ -95,4 +100,6 @@ echo "runs $(image '.status.booted.image | .version + " " + .imageDigest'), can 
 vm sh "grep -qx 'VERSION=\"$version\"' /etc/os-release" || { echo "test-update.sh: this is not $version" >&2; exit 1; }
 vm sh "grep -qx keep /home/$person/keep.txt"
 [[ $(image .status.rollback.image.imageDigest) == "$before" ]] || { echo "test-update.sh: the version before is gone" >&2; exit 1; }
+vm sh "cat /usr/share/hale/versions.txt 2> /dev/null || true"
 inspect
+center renewed

@@ -12,6 +12,7 @@
 #   -e  NAME=VALUE for the session, may be repeated (KSCREEN..., HALE_..., QT_...)
 # Prints where the logs are (kwin.log, plasmashell.log, session.log).
 set -euo pipefail
+here=$(dirname "$(realpath "$0")")
 die() { echo "shot.sh: $*" >&2; exit 64; }
 root=/content/ram/root size=1920x1080 scale=1 settle=12 lang=tr_TR.UTF-8 prepare= binds=() env=()
 (($#)) || { sed -n '2,18s/^# \{0,1\}//p' "$0"; exit 64; }
@@ -24,7 +25,7 @@ bus=/content/session-bus
 exec 9>/content/.bus.lock; flock 9
 if [[ ! -x $bus/usr/bin/dbus-run-session ]]; then
   tools=$root; for t in root base; do [[ -x /content/ram/$t/usr/bin/dnf5 ]] && tools=/content/ram/$t; done
-  mkdir -p $bus; bash /content/scripts/in-root.sh "$tools" -b $bus:/session-bus bash -ec 'cd /session-bus && dnf5 -q -y download --arch=x86_64 dbus-daemon && rpm2cpio dbus-daemon-*.rpm | cpio -idm --quiet' || die "cannot fetch dbus-daemon"
+  mkdir -p $bus; bash "$here/in-root.sh" "$tools" -b $bus:/session-bus bash -ec 'cd /session-bus && dnf5 -q -y download --arch=x86_64 dbus-daemon && rpm2cpio dbus-daemon-*.rpm | cpio -idm --quiet' || die "cannot fetch dbus-daemon"
 fi
 flock -u 9
 # not on tmpfs: proot breaks O_TMPFILE + linkat there
@@ -56,7 +57,7 @@ shot MAIN
 EOF
 chown -R 1000:1000 "$run"
 rc=0; start=$SECONDS
-timeout 280 bash /content/scripts/in-root.sh "$root" -b "$run:/shot" -b "$run/passwd:/etc/passwd" -b "$run/group:/etc/group" "${binds[@]}" \
+timeout 280 bash "$here/in-root.sh" "$root" -b "$run:/shot" -b "$run/passwd:/etc/passwd" -b "$run/group:/etc/group" "${binds[@]}" \
   -b "$bus/usr/bin/dbus-daemon:/usr/bin/dbus-daemon" -b "$bus/usr/bin/dbus-run-session:/usr/bin/dbus-run-session" \
   env W="${size%x*}" H="${size#*x}" SCALE="$scale" SETTLE="$settle" HOME=/shot/home USER=deniz XDG_RUNTIME_DIR=/shot/runtime LANG="$lang" \
   XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=wayland XDG_MENU_PREFIX=plasma- KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \

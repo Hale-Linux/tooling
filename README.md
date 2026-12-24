@@ -16,6 +16,7 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `colab/shot.sh` | starts the desktop without a screen and takes a picture |
 | `colab/lint.sh` | runs bootc's own checks on an unpacked system |
 | `colab/base.sh`, `colab/unpack.py`, `colab/prepare-base.sh` | fetch and unpack the base image |
+| `colab/windows-parts.sh` | makes what a disk needs to look like one with Windows on it |
 | `colab/part-layers.py` | gives each part a layer of its own, so that a small change is a small update |
 | `colab/prune-layout.py` | drops layers a finished image no longer uses |
 | `colab/compare-images.py` | shows what an update from one build to the next consists of |
@@ -25,6 +26,7 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `vm/memory.sh` | shows which programs of a running system take the memory |
 | `vm/test-install.sh` | installs in a virtual machine from the medium, through the installer's engine, and starts the result |
 | `vm/test-update.sh` | logs in to that machine and takes an update in Hale Center as a person does, then checks everything |
+| `vm/windows-disk.sh` | turns the empty disk of a test machine into one with Windows on it, for `test-install.sh -p` |
 | `vm/plans/` | the answers of a person to the installer's questions, for `test-install.sh` |
 
 `make check` tests the tools, `make build` compiles them into `build/`.

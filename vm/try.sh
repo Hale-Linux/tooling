@@ -23,6 +23,7 @@ done
 medium=$cache/iso/hale-full.iso
 [[ -s $medium ]] || { echo "try.sh: $medium is missing" >&2; exit 1; }
 
+mkdir -p "$cache/vm"
 # Half of the memory that is free, at least what Hale needs, at most what it recommends.
 free=$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
 memory=$((free / 2)); ((memory >= 3072)) || memory=3072; ((memory <= 8192)) || memory=8192

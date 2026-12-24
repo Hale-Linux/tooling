@@ -3,7 +3,7 @@
  * KWin 6.8 needs a graphics card or /dev/udmabuf, which turns shared memory into a buffer
  * handle; Colab's kernel has neither. The software renderer only ever maps such a handle,
  * and shared memory can be mapped as it is, so giving the shared memory back is enough.
- * Loaded into the window manager by desktop-shot.sh. It is never part of the image.
+ * Loaded into the window manager by shot.sh. It is never part of the image.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
