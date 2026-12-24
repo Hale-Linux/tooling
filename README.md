@@ -20,6 +20,7 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `vm/try.sh` | installs and starts Hale in a window on this computer, for trying it by hand |
 | `vm/check-system.sh` | looks for faults from inside an installed system |
 | `vm/memory.sh` | shows which programs of a running system take the memory |
+| `vm/test-install.sh` | installs in a virtual machine from the medium, through the installer's engine, and starts the result |
 
 `make check` tests the tools, `make build` compiles them into `build/`.
 

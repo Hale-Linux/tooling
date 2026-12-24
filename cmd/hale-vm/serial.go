@@ -52,7 +52,7 @@ func lineFor(command, mark string) string {
 	text := base64.StdEncoding.EncodeToString([]byte(command))
 	sum := sha256.Sum256([]byte(text))
 	return fmt.Sprintf(" stty -echo; c=%s; if [ \"$(printf %%s \"$c\" | sha256sum | cut -c1-16)\" = %x ]; then"+
-		" printf '\\n%%s%%s\\n' BEGIN- %s; echo $c | base64 -d | env SYSTEMD_PAGER= PAGER=cat SYSTEMD_COLORS=0 bash 2>&1;"+
+		" printf '\\n%%s%%s\\n' BEGIN- %s; echo $c | base64 -d | env TERM=dumb NO_COLOR=1 SYSTEMD_PAGER= PAGER=cat SYSTEMD_COLORS=0 bash 2>&1;"+
 		" printf '\\n%%s%%s-%%d-\\n' END- %s $?; else printf '\\n%%s%%s\\n' AGAIN- %s; fi\n", text, sum[:8], mark, mark, mark)
 }
 
