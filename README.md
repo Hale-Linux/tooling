@@ -15,7 +15,10 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `colab/lint.sh` | runs bootc's own checks on an unpacked system |
 | `colab/base.sh`, `colab/unpack.py`, `colab/prepare-base.sh` | fetch and unpack the base image |
 | `colab/prune-layout.py` | drops layers a finished image no longer uses |
+| `colab/compare-images.py` | shows what an update from one build to the next consists of |
 | `vm/install-by-hand.sh` | installs an image on a test machine without the installer |
+| `vm/check-system.sh` | looks for faults from inside an installed system |
+| `vm/memory.sh` | shows which programs of a running system take the memory |
 
 `make check` tests the tools, `make build` compiles them into `build/`.
 
