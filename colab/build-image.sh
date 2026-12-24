@@ -28,7 +28,9 @@ if [[ $(cat "$ram/pkgs.id" 2>/dev/null) != "$want" ]]; then
     cp -a "$ram/base" "$ram/pkgs"
     rm -rf "$ram/pkgs/sysroot/ostree"  # the base's own object store; our layers are plain files
     mkdir -p /content/dnfcache
-    DNF_CACHE=/content/dnfcache bash "$here/in-root.sh" "$ram/pkgs" -b "$src:/ctx" /ctx/build/10-packages.sh > /content/jobs/packages.log 2>&1 \
+    # The list of packages notes when each was installed. With the date of the base it stays the same as long as they do.
+    epoch=$(date -d "$(skopeo inspect --config "dir:/content/work/base" | jq -r .created)" +%s)
+    DNF_CACHE=/content/dnfcache bash "$here/in-root.sh" "$ram/pkgs" -b "$src:/ctx" env SOURCE_DATE_EPOCH="$epoch" /ctx/build/10-packages.sh > /content/jobs/packages.log 2>&1 \
         || { tail -30 /content/jobs/packages.log; exit 1; }
     echo "$want" > "$ram/pkgs.id"
 fi
@@ -59,7 +61,8 @@ say "lint"; bash "$here/lint.sh" "$ram/image"
 
 if ((pack)); then
     say "layers"
-    own=("${parts[@]/#//content/parts/}")
+    # The files of the image repository are one more part: os-release among them changes with every version.
+    own=("${parts[@]/#//content/parts/}" "$src/rootfs")
     rm -rf "$ram/rest"; cp -al "$ram/image" "$ram/rest"
     python3 -I "$here/part-layers.py" leave-out "$ram/rest" "${own[@]}"
     rm -rf "$out/raw"; mkdir -p "$out"

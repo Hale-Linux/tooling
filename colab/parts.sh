@@ -15,6 +15,8 @@ mkdir -p /content/parts /content/jobs
 part() {
     local name=$1 new=/content/parts/.new-$1
     cd "/content/src/$name"
+    # Where a build notes a date, it is the one of the source: the same source stays the same program.
+    export SOURCE_DATE_EPOCH; SOURCE_DATE_EPOCH=$(git -c safe.directory='*' log -1 --format=%ct 2> /dev/null || date +%s)
     make build
     rm -rf "$new"
     make install DESTDIR="$new" PREFIX=/usr
