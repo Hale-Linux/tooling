@@ -6,6 +6,7 @@
 #   needs  /content/src/iso      the iso repository
 #          /content/src/image    for the key that signs Hale's updates
 #          /content/ram/base     an unpacked Fedora system with dnf5
+#          /content/parts/brand  for the pictures that people choose for themselves
 #          /content/parts/PART   what "make install DESTDIR=" of another repository produced
 #   makes  /content/out/hale.iso
 # The package step is kept in /content/ram/live.pkgs and repeated only when its lists change.
@@ -49,6 +50,11 @@ for part in "$@"; do
     echo "added $part"
 done
 bash "$here/in-root.sh" "$ram/live" -b "$src:/ctx" /ctx/build/20-system.sh > /content/jobs/live-system.log 2>&1 || { tail -30 /content/jobs/live-system.log; exit 1; }
+# The pictures that people choose for themselves; of brand nothing else is needed here.
+avatars=usr/share/hale/avatars
+[[ -s /content/parts/brand/$avatars/index.json ]] || { echo "build-iso.sh: the part brand with its pictures is missing" >&2; exit 1; }
+mkdir -p "$ram/live/usr/share/hale"
+cp -r --no-preserve=ownership "/content/parts/brand/$avatars" "$ram/live/usr/share/hale/"
 # With Hale's key the installer may take a newer system from the internet than the one it carries; without it, never.
 signing=/content/src/image/signing rules=$ram/live/usr/share/containers/policy.json
 install -Dm644 "$signing/hale.pub" "$ram/live/usr/share/pki/containers/hale.pub"
