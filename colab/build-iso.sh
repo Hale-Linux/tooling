@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build the installation medium on the build machine.
 #
-# usage: build-iso.sh [PART...]
+# usage: build-iso.sh [--full] [PART...]
+#   --full also makes /content/out/hale-full.iso, which carries the image from /content/out/oci
 #   needs  /content/src/iso      the iso repository
 #          /content/ram/base     an unpacked Fedora system with dnf5
 #          /content/parts/PART   what "make install DESTDIR=" of another repository produced
@@ -13,6 +14,8 @@ here=$(dirname "$(realpath "$0")")
 src=/content/src/iso ram=/content/ram out=/content/out/hale.iso
 say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
 mkdir -p /content/out
+large=()
+if [[ ${1:-} == --full ]]; then shift; large=(/content/out/oci /content/out/hale-full.iso); fi
 
 want=$(cat "$src"/packages.txt "$src"/prune.txt "$src/build/10-packages.sh" | sha256sum | cut -c1-16)
 if [[ $(cat "$ram/live.id" 2>/dev/null) != "$want" ]]; then
@@ -48,5 +51,5 @@ bash "$here/in-root.sh" "$ram/live" -b "$src:/ctx" /ctx/build/20-system.sh > /co
 du -sm "$ram/live" | cut -f1 | sed 's/$/ MiB unpacked/'
 
 say "medium"
-bash "$src/build/30-medium.sh" "$ram/live" "$out"
+bash "$src/build/30-medium.sh" "$ram/live" "$out" "${large[@]}"
 say "done"
