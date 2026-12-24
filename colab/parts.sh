@@ -4,6 +4,7 @@
 # usage: parts.sh NAME...
 #   needs  /content/src/NAME      the repository, with a Makefile that follows core/CONTRACTS.md
 #   makes  /content/parts/NAME    the result of its "make install DESTDIR="
+#          /content/parts/NAME-medium   that of "make install-medium DESTDIR=", if it has one: for build-iso.sh
 # They are built side by side; the log of each is /content/jobs/part-NAME.log.
 set -euo pipefail
 
@@ -20,6 +21,13 @@ part() {
     [[ -n $(find "$new" -type f -print -quit) ]] || { echo "nothing was installed"; return 1; }
     rm -rf "/content/parts/$name"
     mv "$new" "/content/parts/$name"
+    # What of it belongs on the installation medium, where a repository makes a difference.
+    if grep -q '^install-medium:' Makefile; then
+        rm -rf "$new"
+        make install-medium DESTDIR="$new" PREFIX=/usr
+        rm -rf "/content/parts/$name-medium"
+        mv "$new" "/content/parts/$name-medium"
+    fi
 }
 
 declare -A running
