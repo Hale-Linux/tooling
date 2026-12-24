@@ -26,7 +26,7 @@ if [[ -n $reset ]]; then
 fi
 
 start=$SECONDS
-digest=$(skopeo inspect --override-os linux --override-arch amd64 --format '{{.Digest}}' "docker://$IMAGE") || die "cannot read $IMAGE"
+digest=$(skopeo inspect --retry-times 4 --override-os linux --override-arch amd64 --format '{{.Digest}}' "docker://$IMAGE") || die "cannot read $IMAGE"
 if [[ $(cat "$WORK/base.digest" 2>/dev/null) != "$digest" ]]; then
     if mountpoint -q "$WORK/merged" || [[ -n $(ls -A "$WORK/up" 2>/dev/null) ]]; then
         die "a newer base ($digest) exists but $WORK/up has changes made on the old one; commit or clear them first"
@@ -34,7 +34,7 @@ if [[ $(cat "$WORK/base.digest" 2>/dev/null) != "$digest" ]]; then
     rm -rf "$WORK/base" "$WORK/tree" "$WORK/tree.json" "$WORK/base.digest"
     repo=${IMAGE%@*}
     [[ ${repo##*/} == *:* ]] && repo=${repo%:*}
-    skopeo copy -q --override-os linux --override-arch amd64 "docker://$repo@$digest" "dir:$WORK/base" 2>&1 | grep -v 'Rolling back transaction' || true
+    skopeo copy -q --retry-times 4 --override-os linux --override-arch amd64 "docker://$repo@$digest" "dir:$WORK/base" 2>&1 | grep -v 'Rolling back transaction' || true
     [[ -f $WORK/base/manifest.json ]] || die "download failed"
     echo "$digest" > "$WORK/base.digest"
     echo "downloaded $(du -sm "$WORK/base" | cut -f1) MB in $((SECONDS - start))s"

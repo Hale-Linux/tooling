@@ -7,6 +7,7 @@ ROOT is the finished tree, PART is what "make install DESTDIR=" of a repository 
 come from ROOT, because the build may have changed or removed a file after it was added.
 """
 
+import datetime
 import hashlib
 import json
 import os
@@ -90,6 +91,8 @@ def add(layout, root, parts):
     (old,) = index["manifests"]
     manifest = load(old)
     config = load(manifest["config"])
+    # The layers were made for a fixed day, see build-image.sh. Computers tell a newer image from an older one by this date.
+    config["created"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     owner = owned(root, parts)
     for part in parts:
         paths = [path for path, whose in owner.items() if whose == part]

@@ -67,6 +67,11 @@ if ((pack)); then
     python3 -I "$here/part-layers.py" leave-out "$ram/rest" "${own[@]}"
     rm -rf "$out/raw"; mkdir -p "$out"
     skopeo inspect --config "dir:/content/work/base" | jq -c '.config | del(.Labels["org.opencontainers.image.version"])' > "$out/config.json"
+    # Many layers, so that a package that changed takes few others along. The tool also asks how often a package has changed
+    # up to a day, and puts those that change alike together. That day never changes, or the layers would be mixed anew
+    # with every month that passes and people would download programs in which nothing is new. It is the day Fedora 45 came out;
+    # part-layers.py writes the true date into the image.
+    epoch=$(date -u -d 2026-11-03 +%s)
     # The layering tool only reads files and asks rpm, so it runs with Fedora's own libraries and
     # without the slow file system translation.
     libs=$ram/base/usr/lib64
@@ -78,7 +83,7 @@ if ((pack)); then
         --rootfs "$ram/rest" --config "$out/config.json" \
         --prune /sysroot/ --label ostree.commit- --label ostree.final-diffid- --label rpmostree.inputhash- \
         --label "ostree.linux=$(ls "$ram/image/usr/lib/modules")" --label org.opencontainers.image.title=Hale --label "org.opencontainers.image.version=$(. "$ram/image/usr/lib/os-release"; echo "$VERSION")" \
-        --max-layers 96 --skip-special-files --source-date-epoch "$(date +%s)" -t hale -o "oci:$out/raw" 2>&1 | tail -3
+        --max-layers 200 --skip-special-files --source-date-epoch "$epoch" -t hale -o "oci:$out/raw" 2>&1 | tail -3
     python3 -I "$here/part-layers.py" add "$out/raw" "$ram/image" "${own[@]}"
     rm -rf "$ram/rest"
     say "compressing"

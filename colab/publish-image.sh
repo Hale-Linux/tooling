@@ -35,7 +35,7 @@ to=() from=()
 if [[ $target == docker://127.0.0.1* ]]; then to=(--dest-tls-verify=false) from=(--tls-verify=false); fi
 
 # The signature names the place people take the image from, also when it is sent somewhere else first.
-skopeo --registries.d "$rules" copy --preserve-digests "${to[@]}" \
+skopeo --registries.d "$rules" copy --retry-times 4 --preserve-digests "${to[@]}" \
     --sign-by-sigstore-private-key "$key" --sign-passphrase-file "$phrase" --sign-identity "$name" "$image" "$target"
 
 digest=$(skopeo inspect "${from[@]}" --format '{{.Digest}}' "$target")
