@@ -74,7 +74,7 @@ if ((pack)); then
     PATH=$out/bin:$PATH "$libs/ld-linux-x86-64.so.2" --library-path "$libs" "$ram/base/usr/bin/chunkah" build \
         --rootfs "$ram/rest" --config "$out/config.json" \
         --prune /sysroot/ --label ostree.commit- --label ostree.final-diffid- --label rpmostree.inputhash- \
-        --label "ostree.linux=$(ls "$ram/image/usr/lib/modules")" --label org.opencontainers.image.title=Hale --label org.opencontainers.image.version=0.1 \
+        --label "ostree.linux=$(ls "$ram/image/usr/lib/modules")" --label org.opencontainers.image.title=Hale --label "org.opencontainers.image.version=$(. "$ram/image/usr/lib/os-release"; echo "$VERSION")" \
         --max-layers 96 --skip-special-files --source-date-epoch "$(date +%s)" -t hale -o "oci:$out/raw" 2>&1 | tail -3
     python3 -I "$here/part-layers.py" add "$out/raw" "$ram/image" "${own[@]}"
     rm -rf "$ram/rest"
