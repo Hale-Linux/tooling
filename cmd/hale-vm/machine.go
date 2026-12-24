@@ -91,6 +91,11 @@ func (o options) commandLine(v machine) ([]string, error) {
 	case o.gl:
 		args = append(args, "-display", "egl-headless")
 	}
+	if o.window {
+		// Copy and paste between the window and this computer, for whoever tries Hale by hand.
+		args = append(args, "-device", "virtio-serial-pci", "-chardev", "qemu-vdagent,id=clipboard,name=vdagent,clipboard=on",
+			"-device", "virtserialport,chardev=clipboard,name=com.redhat.spice.0")
+	}
 	args = append(args, "-device", fmt.Sprintf("%s,xres=%s,yres=%s", card, width, height))
 	if o.network {
 		args = append(args, "-nic", "user,model=virtio-net-pci")
