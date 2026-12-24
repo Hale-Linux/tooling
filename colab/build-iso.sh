@@ -8,7 +8,8 @@
 #          /content/ram/base     an unpacked Fedora system with dnf5
 #          /content/parts/       what "parts.sh brand boot installer tooling memo-package" made
 #   makes  /content/out/hale.iso
-# The package step is kept in /content/ram/live.pkgs and repeated only when its lists change.
+# The package step is kept in /content/ram/live.pkgs and repeated only when its lists change. A medium that has a fault cannot be
+# repaired once people have it, so it is looked through at the end, with tests/iso.sh of the iso repository.
 set -euo pipefail
 
 here=$(dirname "$(realpath "$0")")
@@ -70,4 +71,8 @@ du -sm "$ram/live" | cut -f1 | sed 's/$/ MiB unpacked/'
 
 say "medium"
 bash "$src/build/30-medium.sh" "$ram/live" "$out" "${large[@]}"
+for medium in "$out" "${large[@]:1}"; do
+    say "checking ${medium##*/}"
+    bash "$src/tests/iso.sh" "$medium"
+done
 say "done"
