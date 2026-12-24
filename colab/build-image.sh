@@ -44,6 +44,13 @@ for part in "${parts[@]}"; do
 done
 
 say "settings"; inside /ctx/build/20-system.sh
+# systemd-hwdb cannot finish its file in the memory file system of this machine, so it works in a folder on the disk.
+libs=$ram/image/usr/lib64 devices=/content/work/hwdb
+rm -rf "$devices"; mkdir -p "$devices"/{etc,usr/lib}/udev
+cp -r "$ram/image/usr/lib/udev/hwdb.d" "$devices/usr/lib/udev/"
+"$libs/ld-linux-x86-64.so.2" --library-path "$libs/systemd:$libs" "$ram/image/usr/bin/systemd-hwdb" update --usr --root="$devices"
+install -m444 "$devices/usr/lib/udev/hwdb.bin" "$ram/image/usr/lib/udev/hwdb.bin"
+rm -f "$ram/image/etc/udev/hwdb.bin"
 say "initramfs"; inside /ctx/build/30-initramfs.sh > /content/jobs/initramfs.log 2>&1 || { tail -30 /content/jobs/initramfs.log; exit 1; }
 tail -1 /content/jobs/initramfs.log
 say "checks"; inside env HALE_INCOMPLETE="$incomplete" /ctx/tests/image.sh
