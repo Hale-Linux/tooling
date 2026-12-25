@@ -2,7 +2,7 @@
 # Installs Hale in a virtual machine through the real medium and the installer's engine, then starts the
 # installed disk alone and checks the system from the inside.
 #
-# usage: test-install.sh [-n NAME] [-m MiB] [-d SIZE] [-i ISO] [-p SCRIPT] [-t TAG] PLAN.json [FLAG...]
+# usage: test-install.sh [-n NAME] [-m MiB] [-d SIZE] [-i ISO] [-p SCRIPT] [-t TAG] [-f NEXT] PLAN.json [FLAG...]
 #   ISO        ~/.cache/hale/iso/hale.iso unless given. The large medium asks the registry for a newer system, as the
 #              pages do, and installs the image it carries when there is none, or with -offline. For the small one
 #              the plan has to name a registry, such as this computer:
@@ -10,6 +10,7 @@
 #   SCRIPT     runs as root on the medium before the installer looks at the disk, such as windows-disk.sh
 #   TAG        what the large medium asks the registry for in place of 45, and what the installed computer then follows:
 #              "test" is what a trial of the release line has made
+#   NEXT       what the installed computer follows when that is another one: its next update comes from there
 #   PLAN.json  what the installer screens would send (core/CONTRACTS.md, chapter 5); the disk is /dev/vda.
 #              With the mode "alongside" and no place given, the largest free space is used.
 #   FLAG       for "hale-vm start", used for the medium and for the installed disk: -bios, -secureboot, -offline
@@ -19,16 +20,16 @@ set -euo pipefail
 
 tools=$(dirname "$(dirname "$(realpath "$0")")")
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/hale
-name=install memory=3072 size=40G iso=$cache/iso/hale.iso prepare= tag=45
-while getopts n:m:d:i:p:t: option; do
+name=install memory=3072 size=40G iso=$cache/iso/hale.iso prepare= tag=45 next=
+while getopts n:m:d:i:p:t:f: option; do
     case $option in
-        n) name=$OPTARG ;; m) memory=$OPTARG ;; d) size=$OPTARG ;; i) iso=$OPTARG ;; p) prepare=$OPTARG ;; t) tag=$OPTARG ;;
-        *) sed -n '2,18s/^# \{0,1\}//p' "$0"; exit 64 ;;
+        n) name=$OPTARG ;; m) memory=$OPTARG ;; d) size=$OPTARG ;; i) iso=$OPTARG ;; p) prepare=$OPTARG ;; t) tag=$OPTARG ;; f) next=$OPTARG ;;
+        *) sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 64 ;;
     esac
 done
 shift $((OPTIND - 1))
 plan=${1:?no plan given}; shift
-[[ $tag =~ ^[a-z0-9.-]+$ ]] || { echo "test-install.sh: '$tag' is not a tag" >&2; exit 64; }
+for word in "$tag" "${next:=$tag}"; do [[ $word =~ ^[a-z0-9.-]+$ ]] || { echo "test-install.sh: '$word' is not a tag" >&2; exit 64; }; done
 online=true; if [[ " $* " == *" -offline "* ]]; then online=false; fi
 jq -e .version "$plan" > /dev/null
 disk=$cache/vm/$name.qcow2 medium=$cache/vm/$name.iso
@@ -48,7 +49,7 @@ if [ -e /run/initramfs/live/images/hale/index.json ]; then
     jq '.target |= sub(\":[^:/]*\$\"; \":$tag\")' /run/hale/image.json > /run/asks && mv /run/asks /run/hale/image.json
     if $online && nm-online -q -t 60; then $engine newest < /run/hale/image.json; else jq '{state: \"offline\", image: .}' /run/hale/image.json; fi > /run/newest.json
     jq -c '{newest: .state, bytes}' /run/newest.json
-    jq '.image = input.image' /run/plan.json /run/newest.json > /run/plan && mv /run/plan /run/plan.json
+    jq '.image = input.image | .image.target |= sub(\":[^:/]*\$\"; \":$next\")' /run/plan.json /run/newest.json > /run/plan && mv /run/plan /run/plan.json
 else
     nm-online -q -t 90
 fi

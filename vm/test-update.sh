@@ -8,18 +8,19 @@
 # end that Windows has to be as it was.
 #
 # usage: test-update.sh [-a] [-n NAME] [-o FOLDER] USER PASSWORD VERSION
-#   -a        nobody looks for it: the computer has to find it, fetch it and tell the person by itself
+#   -a        nobody looks for it: the computer has to find it, fetch it and tell the person by itself. When the message has a
+#             button to restart (after 0.2.2), that is clicked, otherwise the restart comes from Hale Center
 #   VERSION   the number that has to run at the end, such as 0.2.1
 #   FOLDER    gets a picture of every step
 set -euo pipefail
 
 tools=$(dirname "$(dirname "$(realpath "$0")")")
-name=install out=. alone=
+name=install out=. alone= button=
 while getopts an:o: option; do
-    case $option in a) alone=1 ;; n) name=$OPTARG ;; o) out=$OPTARG ;; *) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 64 ;; esac
+    case $option in a) alone=1 ;; n) name=$OPTARG ;; o) out=$OPTARG ;; *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 64 ;; esac
 done
 shift $((OPTIND - 1))
-(($# == 3)) || { sed -n '2,14s/^# \{0,1\}//p' "$0" >&2; exit 64; }
+(($# == 3)) || { sed -n '2,15s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 person=$1 password=$2 version=$3 picture=0
 mkdir -p "$out"
 vm() { "$tools/build/hale-vm" -n "$name" "$@"; }
@@ -110,10 +111,10 @@ if [[ $alone ]]; then
     sleep 1; shot message
     vm sh 'systemctl stop listen; jq -r "select(.member == \"Notify\") | .payload.data[3:5] | join(\": \")" /run/messages
         journalctl -b -q -o short-monotonic --no-pager -u hale-update.service | cut -c1-160'
+    ! vm sh 'jq -es "any(.[]; .member == \"Notify\" and (.payload.data[5] | index(\"restart\")))" /run/messages' > /dev/null || button=1
 fi
 
-say "Hale Center, page Updates"
-center updates
+if [[ ! $button ]]; then say "Hale Center, page Updates"; center updates; fi
 
 # The computer looks by itself a few minutes after the start, so the new version may be there already.
 if ! vm sh -t 20 "$staged" > /dev/null 2>&1; then
@@ -133,11 +134,18 @@ if ! vm sh -t 20 "$staged" > /dev/null 2>&1; then
     await "the download" 1500 "$staged"
 fi
 echo "ready: $(image '.status.staged.image | .version + " " + .imageDigest')"
-sleep 8; shot ready
-
-say "restarting from Hale Center"
 boot=$(vm sh 'cat /proc/sys/kernel/random/boot_id')
-vm key enter; sleep 5; shot restart
+if [[ $button ]]; then
+    say "restarting from the message"
+    # Messages appear above the right end of the strip. Their button is 105 and 117 pixels away from the corner of the screen.
+    read -r width height < <(od -An -tu4 --endian=big -j16 -N8 "$out/$(printf '%02d' "$picture")-message.png")
+    vm click $(((width - 105) * 1000 / width)) $(((height - 117) * 1000 / height))
+else
+    sleep 8; shot ready
+    say "restarting from Hale Center"
+    vm key enter
+fi
+sleep 5; shot restart
 vm key enter  # the desktop asks first; without an answer it goes on after half a minute
 if [[ $passphrase ]]; then unlock; fi
 await "the restart" 240 "[[ \$(cat /proc/sys/kernel/random/boot_id) != $boot ]]"
