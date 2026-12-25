@@ -98,13 +98,18 @@ echo "runs $before, $files files in the home folder"
 staged='bootc status --json | jq -e .status.staged'
 if [[ $alone ]]; then
     say "at work, without a thought of updates"
+    # What the desktop is asked to tell the person: a message is gone after some seconds, and a picture could miss it.
+    vm sh "systemd-run -q --unit=listen --uid=$person -E DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u $person)/bus \
+        -p StandardOutput=file:/run/messages busctl --user --json=short monitor --match=\"interface='org.freedesktop.Notifications',member='Notify'\""
     end=$((SECONDS + 1800))
     until vm sh -t 20 "$staged" > /dev/null 2>&1; do
         ((SECONDS < end)) || { shot "waited-in-vain"; echo "test-update.sh: it did not come by itself" >&2; exit 1; }
         vm key ctrl; sleep 5  # without a key now and then the screen would lock itself
     done
-    sleep 3; shot message
-    vm sh 'journalctl -b -q -o short-monotonic --no-pager -u hale-update.service | cut -c1-160'
+    await "the message about it" 60 "grep -qE 'güncellemesi hazır|update is ready' /run/messages"
+    sleep 1; shot message
+    vm sh 'systemctl stop listen; jq -r "select(.member == \"Notify\") | .payload.data[3:5] | join(\": \")" /run/messages
+        journalctl -b -q -o short-monotonic --no-pager -u hale-update.service | cut -c1-160'
 fi
 
 say "Hale Center, page Updates"
