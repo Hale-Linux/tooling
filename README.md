@@ -27,7 +27,7 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `vm/memory.sh` | shows which programs of a running system take the memory |
 | `vm/test-install.sh` | installs in a virtual machine from the medium, through the installer's engine, and starts the result |
 | `vm/test-update.sh` | logs in to that machine and takes an update in Hale Center as a person does, then checks everything |
-| `vm/windows-disk.sh` | turns the empty disk of a test machine into one with Windows on it, for `test-install.sh -p` |
+| `vm/windows-disk.sh` | turns the empty disk of a test machine into one with Windows on it, for `test-install.sh -p`, and tells later whether Hale left it alone |
 | `vm/plans/` | the answers of a person to the installer's questions, for `test-install.sh` |
 
 `make check` tests the tools, `make build` compiles them into `build/`.

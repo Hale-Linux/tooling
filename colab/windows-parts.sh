@@ -17,7 +17,8 @@ echo "Bu dosya kurulumdan sonra da burada olmali." > "$work/keep.txt"
 ntfscp -q "$work/ntfs.img" "$work/keep.txt" keep.txt
 zstd -q -f "$work/ntfs.img" -o "$out/ntfs.img.zst"
 
-printf 'echo\necho "  Burasi Windows. Acilis menusunden geldin."\nsleep 600\n' > "$work/grub.cfg"
-grub-mkstandalone -O x86_64-efi -o "$out/bootmgfw.efi" --modules="echo sleep normal" \
-    --install-modules="echo sleep normal configfile" --locales= --fonts= --themes= "boot/grub/grub.cfg=$work/grub.cfg"
+# After a while it restarts, as if the person had enough of it.
+printf 'echo\necho "  Burasi Windows. Acilis menusunden geldin."\nsleep 20\nreboot\n' > "$work/grub.cfg"
+grub-mkstandalone -O x86_64-efi -o "$out/bootmgfw.efi" --modules="echo sleep reboot normal" \
+    --install-modules="echo sleep reboot normal configfile" --locales= --fonts= --themes= "boot/grub/grub.cfg=$work/grub.cfg"
 ls -l "$out"

@@ -93,7 +93,7 @@ vm sh 'tail -n 1 /run/install.jsonl | jq -e ".step == \"finish\" and .state == \
 
 say "adding a root shell for the checks, then starting the installed disk alone"
 vm sh -t 60 'for part in /dev/vda?*; do
-    mount "$part" /mnt 2> /dev/null || continue
+    mount -t ext4 "$part" /mnt 2> /dev/null || continue  # nothing else: a Windows beside Hale has to stay as it is
     for entry in /mnt/loader/entries/*.conf; do [[ -f $entry ]] && sed -i "/^options /s/\$/ systemd.debug_shell=ttyS0/" "$entry" && grep "^options" "$entry"; done
     umount /mnt
 done; sync'
