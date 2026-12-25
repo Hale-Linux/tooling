@@ -99,11 +99,14 @@ func TestRegistry(t *testing.T) {
 func TestParseImages(t *testing.T) {
 	layout, _, _ := writeLayout(t)
 	for _, args := range [][]string{nil, {"hale"}, {"=" + layout}, {"hale=/nowhere"}} {
-		if _, err := parseImages(args); err == nil {
+		if _, err := parseImages(args, ""); err == nil {
 			t.Errorf("%q was accepted", args)
 		}
 	}
-	if images, err := parseImages([]string{"hale=" + layout}); err != nil || images["hale"] != layout {
+	if images, err := parseImages([]string{"hale=" + layout}, ""); err != nil || images["hale"] != layout {
 		t.Fatalf("got %v, %v", images, err)
+	}
+	if _, err := parseImages(nil, t.TempDir()); err != nil {
+		t.Errorf("a folder alone was refused: %v", err)
 	}
 }

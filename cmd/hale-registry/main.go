@@ -1,7 +1,7 @@
 // Command hale-registry serves OCI image layouts read-only over the registry protocol, so that a
 // virtual machine can install an image that was never published.
 //
-//	hale-registry [-listen 127.0.0.1:5000] [-rate MiB/s] [-files DIR] NAME=LAYOUT...
+//	hale-registry [-listen 127.0.0.1:5000] [-rate MiB/s] [-files DIR] [NAME=LAYOUT...]
 package main
 
 import (
@@ -194,7 +194,7 @@ func readIndex(layout string) (image descriptor, signatures map[string]descripto
 	return image, signatures, nil
 }
 
-func parseImages(args []string) (map[string]string, error) {
+func parseImages(args []string, files string) (map[string]string, error) {
 	images := map[string]string{}
 	for _, arg := range args {
 		name, layout, ok := strings.Cut(arg, "=")
@@ -206,8 +206,8 @@ func parseImages(args []string) (map[string]string, error) {
 		}
 		images[name] = layout
 	}
-	if len(images) == 0 {
-		return nil, errors.New("name at least one image: NAME=LAYOUT")
+	if len(images) == 0 && files == "" {
+		return nil, errors.New("name an image, NAME=LAYOUT, or a folder with -files")
 	}
 	return images, nil
 }
@@ -217,7 +217,7 @@ func main() {
 	rate := flag.Int64("rate", 0, "limit each download to this many MiB per second")
 	files := flag.String("files", "", "folder to share with the test machine under /files/, also for PUT")
 	flag.Parse()
-	images, err := parseImages(flag.Args())
+	images, err := parseImages(flag.Args(), *files)
 	if err != nil {
 		log.Fatalf("hale-registry: %v", err)
 	}
