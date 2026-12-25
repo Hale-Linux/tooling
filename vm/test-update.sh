@@ -132,7 +132,8 @@ sleep 8; shot ready
 
 say "restarting from Hale Center"
 boot=$(vm sh 'cat /proc/sys/kernel/random/boot_id')
-vm key enter
+vm key enter; sleep 5; shot restart
+vm key enter  # the desktop asks first; without an answer it goes on after half a minute
 if [[ $passphrase ]]; then unlock; fi
 await "the restart" 240 "[[ \$(cat /proc/sys/kernel/random/boot_id) != $boot ]]"
 login
