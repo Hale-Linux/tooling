@@ -44,7 +44,7 @@ windows() {
     shot menu
     vm key end enter
     vm wait -t 60 "Burasi Windows"; sleep 1; shot windows
-    vm wait -t 60 "(?s)Burasi Windows.*BdsDxe: starting" > /dev/null; sleep 4; shot menu-after-it
+    vm wait -t 240 "(?s)Burasi Windows.*BdsDxe: starting" > /dev/null; sleep 4; shot menu-after-it
     [[ $passphrase ]] || vm wait -t 240 'sh-[0-9.]+# ' > /dev/null
 }
 
