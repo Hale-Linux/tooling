@@ -9,7 +9,7 @@
 #
 # usage: test-update.sh [-a] [-n NAME] [-o FOLDER] USER PASSWORD VERSION
 #   -a        nobody looks for it: the computer has to find it, fetch it and tell the person by itself. When the message has a
-#             button to restart (after 0.2.2), that is clicked, otherwise the restart comes from Hale Center
+#             button to restart (since 0.2.3), that is clicked, otherwise the restart comes from Hale Center
 #   VERSION   the number that has to run at the end, such as 0.2.1
 #   FOLDER    gets a picture of every step
 set -euo pipefail
@@ -99,7 +99,7 @@ echo "runs $before, $files files in the home folder"
 staged='bootc status --json | jq -e .status.staged'
 if [[ $alone ]]; then
     say "at work, without a thought of updates"
-    # What the desktop is asked to tell the person: a message is gone after some seconds, and a picture could miss it.
+    # What the desktop is asked to tell the person: up to 0.2.2 the message is gone after some seconds, and a picture could miss it.
     vm sh "systemd-run -q --unit=listen --uid=$person -E DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u $person)/bus \
         -p StandardOutput=file:/run/messages busctl --user --json=short monitor --match=\"interface='org.freedesktop.Notifications',member='Notify'\""
     end=$((SECONDS + 1800))
