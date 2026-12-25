@@ -1,10 +1,11 @@
 """Give every part a layer of its own, so that a change in one of them is a small update.
 
 usage: part-layers.py leave-out COPY PART...      remove the files of the parts from a copy of the finished tree
-       part-layers.py add LAYOUT ROOT PART...     put them into an OCI layout, one layer per part
+       part-layers.py add LAYOUT ROOT PART...     put them into an OCI layout, in layers of their own
 
 ROOT is the finished tree, PART is what "make install DESTDIR=" of a repository produced. The contents
-come from ROOT, because the build may have changed or removed a file after it was added.
+come from ROOT, because the build may have changed or removed a file after it was added. A large file does
+not share its layer: most changes of Memo, for example, leave its big programs as they are.
 """
 
 import datetime
@@ -15,6 +16,8 @@ import pathlib
 import stat
 import sys
 import tarfile
+
+LARGE = 4 << 20  # bytes
 
 
 def owned(root, parts):
@@ -98,11 +101,16 @@ def add(layout, root, parts):
         paths = [path for path, whose in owner.items() if whose == part]
         if not paths:
             sys.exit(f"nothing of {part.name} is in the tree")
-        layer = write(blobs, root, paths)
-        manifest["layers"].append(layer)
-        config["rootfs"]["diff_ids"].append(layer["digest"])
-        config.setdefault("history", []).append({"created": config["created"], "created_by": "hale", "comment": f"hale/{part.name}"})
-        print(f"{part.name}: {len(paths)} files, {layer['size'] / 1048576:.1f} MiB")
+        large = [path for path in sorted(paths) if (root / path).lstat().st_size >= LARGE]
+        groups = [[path] for path in large] + [[path for path in paths if path not in large]]
+        size = 0
+        for group in filter(None, groups):
+            layer = write(blobs, root, group)
+            size += layer["size"]
+            manifest["layers"].append(layer)
+            config["rootfs"]["diff_ids"].append(layer["digest"])
+            config.setdefault("history", []).append({"created": config["created"], "created_by": "hale", "comment": f"hale/{part.name}"})
+        print(f"{part.name}: {len(paths)} files, {size / 1048576:.1f} MiB, {len(large)} of them in a layer of their own")
     manifest["config"] = document(blobs, config, manifest["config"]["mediaType"])
     index["manifests"] = [old | document(blobs, manifest, old["mediaType"])]
     (layout / "index.json").write_text(json.dumps(index))
