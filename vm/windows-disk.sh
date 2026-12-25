@@ -9,12 +9,13 @@ disk=/dev/vda from=http://10.0.2.2:5000/files/dual
 before=/mnt/EFI/Microsoft/before  # what it was like; the disk itself brings that along
 
 # What Hale has to leave alone: the partitions and all that is in them, the files that start Windows, and its
-# entry in the list of the firmware.
+# entry in the list of the firmware. That one is compared as it is stored, with two bytes for every letter: the
+# efibootmgr of a newer Hale may say the same thing in other words than the one of the medium.
 look() {
     sfdisk -d $disk | grep -E "^(label-id|${disk}[1-4])"
     sha256sum ${disk}[2-4]
     (cd /mnt/EFI && find . -type f ! -path './fedora/*' ! -path ./Microsoft/before -exec sha256sum {} + | sort -k 2)
-    if [[ -d /sys/firmware/efi ]]; then efibootmgr | grep Windows; fi
+    if [[ -d /sys/firmware/efi ]]; then grep -la 'W.i.n.d.o.w.s' /sys/firmware/efi/efivars/Boot0* | xargs sha256sum; fi
 }
 if [[ ${1:-} == after ]]; then
     mount ${disk}1 /mnt

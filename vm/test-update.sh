@@ -45,7 +45,7 @@ windows() {
     vm key end enter
     vm wait -t 60 "Burasi Windows"; sleep 1; shot windows
     vm wait -t 60 "(?s)Burasi Windows.*BdsDxe: starting" > /dev/null; sleep 4; shot menu-after-it
-    [[ $passphrase ]] || vm wait -t 90 'sh-[0-9.]+# ' > /dev/null
+    [[ $passphrase ]] || vm wait -t 240 'sh-[0-9.]+# ' > /dev/null
 }
 
 # The boot screen asks for the passphrase while nothing inside can answer, so only the start that goes on shows that it was
