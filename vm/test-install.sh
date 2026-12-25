@@ -94,7 +94,8 @@ vm sh 'tail -n 1 /run/install.jsonl | jq -e ".step == \"finish\" and .state == \
 say "adding a root shell for the checks, then starting the installed disk alone"
 vm sh -t 60 'for part in /dev/vda?*; do
     mount -t ext4 "$part" /mnt 2> /dev/null || continue  # nothing else: a Windows beside Hale has to stay as it is
-    for entry in /mnt/loader/entries/*.conf; do [[ -f $entry ]] && sed -i "/^options /s/\$/ systemd.debug_shell=ttyS0/" "$entry" && grep "^options" "$entry"; done
+    for entry in /mnt/loader/entries/*.conf /mnt/grub2/hale/entries/*.conf; do [[ -f $entry ]] && sed -i "/^options /s/\$/ systemd.debug_shell=ttyS0/" "$entry" && grep "^options" "$entry"; done
+    touch -c -d "@$(date +%s)" /mnt/{loader,grub2/hale}/entries{,/*}  # the menu names the versions only while both are equally old
     umount /mnt
 done; sync'
 vm stop 20
