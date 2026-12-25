@@ -99,5 +99,6 @@ vm sh -t 60 'for part in /dev/vda?*; do
 done; sync'
 vm stop 20
 rm -f "$medium"
+cp "$plan" "$cache/vm/$name/plan.json"  # for test-update.sh
 vm start -mem "$memory" -cpus 4 -disk "$disk" "$@"
 echo "started; an encrypted disk now waits for its passphrase"
