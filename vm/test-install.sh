@@ -35,22 +35,9 @@ disk=$cache/vm/$name.qcow2 medium=$cache/vm/$name.iso
 engine=/usr/libexec/hale/hale-install
 vm() { "$tools/build/hale-vm" -n "$name" "$@"; }
 say() { printf '\n== %s (%ss)\n' "$*" "$SECONDS"; }
+source "$tools/vm/shell.sh"
 
-# The same medium with a root shell on the serial line: the menu's kernel arguments are exchanged in place,
-# so it still starts through its own boot loader.
-mkdir -p "$cache/vm"
-cp --reflink=auto "$iso" "$medium"
-python3 - "$medium" <<'EOF'
-import mmap, sys
-calm, shell = b"loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0", b"systemd.debug_shell=ttyS0"
-with open(sys.argv[1], "r+b") as file, mmap.mmap(file.fileno(), 0) as medium:
-    at, found = medium.find(calm), 0
-    while at >= 0:
-        medium[at:at + len(calm)] = shell.ljust(len(calm))
-        at, found = medium.find(calm, at + 1), found + 1
-    if not found:
-        sys.exit("the boot menu of this medium has other kernel arguments than expected")
-EOF
+medium_with_shell "$iso" "$medium"
 
 say "starting the medium"
 rm -f "$disk"
@@ -92,12 +79,7 @@ done
 vm sh 'tail -n 1 /run/install.jsonl | jq -e ".step == \"finish\" and .state == \"done\"" > /dev/null || { cat /run/install.err; tail -n 40 /run/hale/install.log; exit 1; }'
 
 say "adding a root shell for the checks, then starting the installed disk alone"
-vm sh -t 60 'for part in /dev/vda?*; do
-    mount -t ext4 "$part" /mnt 2> /dev/null || continue  # nothing else: a Windows beside Hale has to stay as it is
-    for entry in /mnt/loader/entries/*.conf /mnt/grub2/hale/entries/*.conf; do [[ -f $entry ]] && sed -i "/^options /s/\$/ systemd.debug_shell=ttyS0/" "$entry" && grep "^options" "$entry"; done
-    touch -c -d "@$(date +%s)" /mnt/{loader,grub2/hale}/entries{,/*}  # the menu names the versions only while both are equally old
-    umount /mnt
-done; sync'
+vm sh -t 60 "$shell_for_installed"
 vm stop 20
 rm -f "$medium"
 cp "$plan" "$cache/vm/$name/plan.json"  # for test-update.sh

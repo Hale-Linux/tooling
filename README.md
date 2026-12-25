@@ -24,8 +24,10 @@ Tools for building and testing Hale. Nothing in here is installed on a Hale comp
 | `vm/install-by-hand.sh` | installs an image on a test machine without the installer |
 | `vm/try.sh` | installs and starts Hale in a window on this computer, for trying it by hand |
 | `vm/check-system.sh` | looks for faults from inside an installed system |
+| `vm/shell.sh` | gives a medium and what it installs a root shell for the tests |
 | `vm/memory.sh` | shows which programs of a running system take the memory |
 | `vm/test-install.sh` | installs in a virtual machine from the medium, through the installer's engine, and starts the result |
+| `vm/test-pages.sh` | installs in a virtual machine through the pages, with the keyboard, as a person does |
 | `vm/test-update.sh` | logs in to that machine and takes an update in Hale Center as a person does, then checks everything |
 | `vm/windows-disk.sh` | turns the empty disk of a test machine into one with Windows on it, for `test-install.sh -p`, and tells later whether Hale left it alone |
 | `vm/plans/` | the answers of a person to the installer's questions, for `test-install.sh` |

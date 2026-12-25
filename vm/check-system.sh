@@ -33,13 +33,15 @@ check "Flathub is known" 'flatpak remotes --system | grep -q flathub'
 
 if [[ -n $person ]]; then
     echo "Session of $person"
-    id=$(id -u "$person")
+    id=$(id -u "$person") home=$(getent passwd "$person" | cut -d: -f6)
     as() { runuser -u "$person" -- env XDG_RUNTIME_DIR="/run/user/$id" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$id/bus" "$@"; }
     check "uses fish" '[[ $(getent passwd "$person") == *:/usr/bin/fish ]]'
     check "runs on Wayland" 'loginctl list-sessions --json=short | jq -e ".[] | select(.user == \"$person\" and .seat == \"seat0\")" && pgrep -u "$person" -x kwin_wayland'
     check "the desktop runs" 'pgrep -u "$person" -x plasmashell'
     check "no part of the session failed" '[[ -z $(as systemctl --user --failed --no-legend) ]]'
     check "sound works" 'as wpctl status'
+    # It says itself when it is ready, so a start that succeeds means that it answers.
+    check "Memo runs, if it was set up" '[[ ! -e $home/.memo/config/config.yaml ]] || { as systemctl --user start memo.service && [[ $(as systemctl --user show -p NRestarts --value memo.service) == 0 ]]; }'
 
     # What the assistant can and cannot do, asked with the rights of the person.
     echo "Hale's own services"
